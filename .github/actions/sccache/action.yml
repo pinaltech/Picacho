@@ -1,0 +1,65 @@
+# Compiles through sccache with its cache in a Cloudflare R2 bucket, which,
+# unlike GitHub's Actions cache, has no 10 GB limit, keeps entries past seven
+# days and is shared by every branch: a beta build weeks after the last one
+# still finds the crates compiled.
+#
+# Does nothing unless every input is set. Workflows pass the credentials only
+# to pushes (dev, beta, stable), never to pull requests, so only merged code
+# writes what release builds read.
+#
+# Setup: an R2 bucket (the repository variable SCCACHE_BUCKET names it) and an
+# R2 API token with Object Read & Write on that bucket alone (the secrets
+# SCCACHE_R2_ACCESS_KEY_ID and SCCACHE_R2_SECRET_ACCESS_KEY). R2_ACCOUNT_ID is
+# the account secret the publish jobs already use.
+name: sccache on R2
+description: Compile Rust through sccache, cached in R2, when credentials are given
+
+inputs:
+  bucket:
+    description: The R2 bucket
+    default: ""
+  account-id:
+    description: The Cloudflare account ID (for the R2 endpoint)
+    default: ""
+  access-key-id:
+    description: The R2 token's access key ID
+    default: ""
+  secret-access-key:
+    description: The R2 token's secret access key
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        ACCOUNT: ${{ inputs.account-id }}
+        KEY: ${{ inputs.access-key-id }}
+        SECRET: ${{ inputs.secret-access-key }}
+      run: |
+        if [ -n "$BUCKET" ] && [ -n "$ACCOUNT" ] && [ -n "$KEY" ] && [ -n "$SECRET" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "sccache is off: no R2 bucket or credentials for this run."
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.check.outputs.enabled == 'true'
+      uses: mozilla-actions/sccache-action@v0.0.9
+    - if: steps.check.outputs.enabled == 'true'
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        ACCOUNT: ${{ inputs.account-id }}
+        KEY: ${{ inputs.access-key-id }}
+        SECRET: ${{ inputs.secret-access-key }}
+      run: |
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_BUCKET=$BUCKET"
+          echo "SCCACHE_ENDPOINT=https://$ACCOUNT.r2.cloudflarestorage.com"
+          echo "SCCACHE_REGION=auto"
+          echo "AWS_ACCESS_KEY_ID=$KEY"
+          echo "AWS_SECRET_ACCESS_KEY=$SECRET"
+        } >> "$GITHUB_ENV"

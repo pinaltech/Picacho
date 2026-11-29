@@ -18,7 +18,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # Only pushes save: no other run can read a pull request's cache, and
+      # those copies filled the repository's 10 GB and evicted dev's.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.event_name == 'push' }}
+      # Pushes to dev share compiled crates through R2 (off until the bucket
+      # is set up; see .github/actions/sccache).
+      - uses: ./.github/actions/sccache
+        with:
+          bucket: ${{ vars.SCCACHE_BUCKET }}
+          account-id: ${{ github.event_name == 'push' && secrets.R2_ACCOUNT_ID || '' }}
+          access-key-id: ${{ github.event_name == 'push' && secrets.SCCACHE_R2_ACCESS_KEY_ID || '' }}
+          secret-access-key: ${{ github.event_name == 'push' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || '' }}
       # The published local AI models the tests check, downloaded once
       # (src/manage/local_ai/mod.rs pins their sizes and digests).
       - uses: actions/cache@v4

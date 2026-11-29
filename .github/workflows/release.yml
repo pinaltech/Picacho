@@ -14,7 +14,9 @@
 #                    not tag any other commit (stable-pr.yml checks this
 #                    before a pull request into stable can merge).
 #
-# Pull requests that touch the packaging build both formats without publishing.
+# Pull requests into dev that touch the packaging build every format without
+# publishing, with a quicker profile (no LTO). Pull requests into beta and
+# stable don't: the push that merges them builds the same code minutes later.
 # Repositories: https://android.repo.pinal.tech/repo, https://linux.repo.pinal.tech/repo/
 name: Release
 
@@ -29,6 +31,7 @@ on:
         type: choice
         options: [beta, stable]
   pull_request:
+    branches: [dev]
     paths:
       - android/**
       - packaging/**
@@ -120,6 +123,14 @@ jobs:
 
   android:
     needs: prepare
+    # One job per ABI, side by side: each compiles the app once.
+    strategy:
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: aarch64-linux-android
+          - abi: x86_64
+            target: x86_64-linux-android
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -132,10 +143,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-          targets: aarch64-linux-android,x86_64-linux-android
+          targets: ${{ matrix.target }}
+      # A check publishes nothing: skip LTO and compile in parallel.
+      - name: Quicker profile for a check
+        if: needs.prepare.outputs.publish != 'true'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=false" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+      # Only publishing builds save. The default branch is stable, so its
+      # cache is the one every branch and pull request can read.
       - uses: Swatinem/rust-cache@v2
         with:
-          key: android
+          key: android-${{ matrix.abi }}
+          save-if: ${{ needs.prepare.outputs.publish == 'true' }}
+      # Publishing builds share compiled crates through R2 (off until the
+      # bucket is set up; see .github/actions/sccache).
+      - uses: ./.github/actions/sccache
+        with:
+          bucket: ${{ vars.SCCACHE_BUCKET }}
+          account-id: ${{ needs.prepare.outputs.publish == 'true' && secrets.R2_ACCOUNT_ID || '' }}
+          access-key-id: ${{ needs.prepare.outputs.publish == 'true' && secrets.SCCACHE_R2_ACCESS_KEY_ID || '' }}
+          secret-access-key: ${{ needs.prepare.outputs.publish == 'true' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || '' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
@@ -148,6 +177,7 @@ jobs:
           PICACHO_KEYSTORE_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && secrets.PICACHO_KEYSTORE_PASSWORD || '' }}
           PICACHO_KEY_PASSWORD: ${{ needs.prepare.outputs.publish == 'true' && secrets.PICACHO_KEYSTORE_PASSWORD || '' }}
           PICACHO_KEY_ALIAS: picacho
+          PICACHO_ABIS: ${{ matrix.abi }}
           PUBLISH: ${{ needs.prepare.outputs.publish }}
           # "beta" makes the app Picacho Beta, its version "Beta Build".
           PICACHO_CHANNEL: ${{ needs.prepare.outputs.channel == 'beta' && 'beta' || '' }}
@@ -188,9 +218,8 @@ jobs:
           rm -f "$RUNNER_TEMP/picacho-release.jks"
           mkdir -p out
           label=${{ needs.prepare.outputs.label }}
-          for abi in arm64-v8a x86_64; do
-            cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "out/picacho-$label-$abi.apk"
-          done
+          abi=${{ matrix.abi }}
+          cp "android/app/build/outputs/apk/release/app-$abi-release.apk" "out/picacho-$label-$abi.apk"
           # Fails the release if an APK is signed with anything but the release key.
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/apksigner
           for apk in out/*.apk; do
@@ -207,7 +236,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: android
+          name: android-${{ matrix.abi }}
           path: out/*.apk
           if-no-files-found: error
 
@@ -228,7 +257,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.sha }}
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: .flatpak-builder
           key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/tech.pinal.picacho.yml') }}
@@ -243,6 +272,11 @@ jobs:
             sed -i 's/^      env:$/      env:\n        PICACHO_CHANNEL: beta/' "$manifest"
             grep -q "PICACHO_CHANNEL: beta" "$manifest"
           fi
+          if [ "${{ needs.prepare.outputs.publish }}" != true ]; then
+            # A check publishes nothing: skip LTO and compile in parallel.
+            sed -i 's/^      env:$/      env:\n        CARGO_PROFILE_RELEASE_LTO: "false"\n        CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"/' "$manifest"
+            grep -q "CARGO_PROFILE_RELEASE_LTO" "$manifest"
+          fi
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse --force-clean \
             --arch=${{ matrix.arch }} --default-branch="$branch" --repo=build-repo \
@@ -252,6 +286,12 @@ jobs:
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             build-repo "out/picacho-$label-${{ matrix.arch }}.flatpak" tech.pinal.picacho "$branch"
           tar -cf "out/build-repo-${{ matrix.arch }}.tar" build-repo
+      # Only publishing builds save (as rust-cache does above).
+      - if: needs.prepare.outputs.publish == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/tech.pinal.picacho.yml') }}
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak-${{ matrix.arch }}
@@ -269,9 +309,27 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: x86_64-pc-windows-msvc
+      # A check publishes nothing: skip LTO and compile in parallel.
+      - name: Quicker profile for a check
+        if: needs.prepare.outputs.publish != 'true'
+        shell: bash
+        run: |
+          echo "CARGO_PROFILE_RELEASE_LTO=false" >> "$GITHUB_ENV"
+          echo "CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16" >> "$GITHUB_ENV"
+      # Only publishing builds save. The default branch is stable, so its
+      # cache is the one every branch and pull request can read.
       - uses: Swatinem/rust-cache@v2
         with:
           key: windows
+          save-if: ${{ needs.prepare.outputs.publish == 'true' }}
+      # Publishing builds share compiled crates through R2 (off until the
+      # bucket is set up; see .github/actions/sccache).
+      - uses: ./.github/actions/sccache
+        with:
+          bucket: ${{ vars.SCCACHE_BUCKET }}
+          account-id: ${{ needs.prepare.outputs.publish == 'true' && secrets.R2_ACCOUNT_ID || '' }}
+          access-key-id: ${{ needs.prepare.outputs.publish == 'true' && secrets.SCCACHE_R2_ACCESS_KEY_ID || '' }}
+          secret-access-key: ${{ needs.prepare.outputs.publish == 'true' && secrets.SCCACHE_R2_SECRET_ACCESS_KEY || '' }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
@@ -311,8 +369,9 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: android
+          pattern: android-*
           path: out
+          merge-multiple: true
       - name: Install tools
         run: |
           sudo apt-get update -q

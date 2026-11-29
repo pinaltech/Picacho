@@ -200,7 +200,7 @@ Pinal Mail signs in with Pinal Accounts, and the mail server accepts Pinal's tok
 | ------------------------------ | ------------------------------------------------------------------------------------------ |
 | `PICACHO_PINAL_CLIENT_ID`      | That app's client ID                                                                       |
 | `PICACHO_PINAL_ACCOUNTS`       | Pinal Accounts' origin (default `https://accounts.pinal.tech`)                             |
-| `PICACHO_PINAL_MAIL_DOMAINS`   | Comma-separated Pinal Mail domains (default `sonoran.exchange`)                            |
+| `PICACHO_PINAL_MAIL_DOMAINS`   | Comma-separated Pinal Mail domains (default `sonoran.exchange,pinal.tech`)                 |
 | `PICACHO_PINAL_IMAP`, `PICACHO_PINAL_SMTP` | `host:port` of the mail servers (default `mail.sonoran.exchange:993` and `:465`) |
 
 `src/manage/pinal_tests.rs` has an ignored live test that signs in to a local Pinal Accounts and checks IMAP, SMTP and token refresh against a local Picacho Server; its header shows how to run it.

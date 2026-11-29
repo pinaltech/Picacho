@@ -1520,14 +1520,15 @@ fn pinal_endpoints(http: &reqwest::blocking::Client) -> Result<PinalEndpoints> {
     Ok(found)
 }
 
-/// The domains Pinal Mail gives addresses on.
+/// The domains Pinal Mail gives addresses on: sign-up's sonoran.exchange
+/// and pinal.tech, whose addresses Pinal's administrators hand out.
 fn pinal_domains() -> Vec<String> {
     let domains = setting(
         "PICACHO_PINAL_MAIL_DOMAINS",
         option_env!("PICACHO_PINAL_MAIL_DOMAINS"),
     );
     let domains = if domains.is_empty() {
-        "sonoran.exchange".to_owned()
+        "sonoran.exchange,pinal.tech".to_owned()
     } else {
         domains
     };
@@ -2500,7 +2501,8 @@ mod tests {
         a.validate().unwrap();
         assert!(PINAL_SCOPES.split(' ').any(|s| s == "offline_access"));
         assert!(PINAL_SCOPES.split(' ').any(|s| s == "mail.send"));
-        assert_eq!(pinal_domains(), vec!["sonoran.exchange".to_owned()]);
+        assert_eq!(pinal_domains(), vec!["sonoran.exchange".to_owned(), "pinal.tech".to_owned()]);
+        pinal_account("adam@pinal.tech", "").validate().unwrap();
     }
     #[test]
     fn opened_url_answers_hosted_sign_in() {

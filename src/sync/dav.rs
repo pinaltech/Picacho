@@ -1816,28 +1816,28 @@ pub type Seen = Vec<(String, String, String)>;
 pub fn test_server(
     count: usize,
     respond: impl Fn(&str, &str, &str) -> (&'static str, String) + Send + 'static,
-) -> (u16, std::thread::JoinHandle<Seen>) {
+) -> (u16, crate::sys::thread::JoinHandle<Seen>) {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     // A deadline for each request: a test expecting more requests than the
     // client makes fails, naming what came, instead of waiting forever.
     listener.set_nonblocking(true).unwrap();
-    let handle = std::thread::spawn(move || {
+    let handle = crate::sys::thread::spawn(move || {
         let mut seen: Seen = Vec::new();
         for _ in 0..count {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let deadline = web_time::Instant::now() + std::time::Duration::from_secs(60);
             let mut stream = loop {
                 match listener.accept() {
                     Ok((s, _)) => break s,
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         let requests: Vec<String> = seen.iter().map(|(m, p, _)| format!("{m} {p}")).collect();
                         assert!(
-                            std::time::Instant::now() < deadline,
+                            web_time::Instant::now() < deadline,
                             "the test server waited for request {} of {count}; it had {requests:?}",
                             seen.len() + 1
                         );
-                        std::thread::sleep(std::time::Duration::from_millis(10));
+                        crate::sys::thread::sleep(std::time::Duration::from_millis(10));
                     }
                     Err(e) => panic!("{e}"),
                 }

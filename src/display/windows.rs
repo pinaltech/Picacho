@@ -118,7 +118,7 @@ fn command_exe(command: &str) -> Option<std::path::PathBuf> {
 /// registration when a portable or development build runs). Runs on a
 /// thread of its own: it only writes when something changed.
 pub fn register_default_app_if_unclaimed() {
-    std::thread::spawn(|| {
+    crate::sys::thread::spawn(|| {
         let Some(ours) = open_command() else { return };
         let current = windows_registry::CURRENT_USER
             .open(MAILTO_COMMAND)
@@ -377,12 +377,12 @@ mod tests {
 
     #[test]
     fn the_data_directory_is_the_users_alone() -> std::io::Result<()> {
-        let dir = std::env::temp_dir().join(format!("picacho-acl-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::sys::temp_dir().join(format!("picacho-acl-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir)?;
         restrict_to_user(&dir)?;
         // Still usable by its owner, as is what's made in it.
-        std::fs::write(dir.join("file"), b"mail")?;
-        assert_eq!(std::fs::read(dir.join("file"))?, b"mail");
-        std::fs::remove_dir_all(&dir)
+        crate::sys::fs::write(dir.join("file"), b"mail")?;
+        assert_eq!(crate::sys::fs::read(dir.join("file"))?, b"mail");
+        crate::sys::fs::remove_dir_all(&dir)
     }
 }

@@ -309,19 +309,19 @@ pub mod test_server {
         {
             let seen = seen.clone();
             let stop = stop.clone();
-            std::thread::spawn(move || {
+            crate::sys::thread::spawn(move || {
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     let socket = match listener.accept() {
                         Ok((s, _)) => s,
                         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                            std::thread::sleep(std::time::Duration::from_millis(2));
+                            crate::sys::thread::sleep(std::time::Duration::from_millis(2));
                             continue;
                         }
                         Err(_) => break,
                     };
                     let seen = seen.clone();
                     let respond = respond.clone();
-                    std::thread::spawn(move || {
+                    crate::sys::thread::spawn(move || {
                         socket.set_nonblocking(false).unwrap();
                         socket.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
                         let mut reader = BufReader::new(socket);

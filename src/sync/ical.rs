@@ -3352,7 +3352,7 @@ mod tests {
     /// time, not counted through from its start.
     #[test]
     fn rapid_rules_from_long_ago_are_bounded() {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let now = chrono::Utc::now().timestamp();
         let rapid = rrule_event("DTSTART:19700102T000000Z\nDTEND:19700102T000001Z\nRRULE:FREQ=SECONDLY");
         let _ = occurrences(&rapid[0], &[], now, now + 86_400);

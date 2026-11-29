@@ -173,14 +173,14 @@ mod tests {
 
     #[test]
     fn sources_that_fail_to_set_up_arent_kept() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-sources-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-sources-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let kept = b.add_source(Pim::Contacts, || Ok(current(Pim::Contacts).unwrap()))?;
         assert!(b.add_source::<()>(Pim::Contacts, || bail!("refused")).is_err());
         assert_eq!(extra_sources(&b.store, Pim::Contacts), std::slice::from_ref(&kept));
         assert_eq!(source_ids(&b.store, Pim::Contacts), ["".to_owned(), kept]);
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

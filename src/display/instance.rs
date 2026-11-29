@@ -99,7 +99,7 @@ pub struct Listener {
     path: PathBuf,
     /// The instance lock, held while this listens (`None` where the file
     /// system can't lock).
-    _lock: Option<std::fs::File>,
+    _lock: Option<crate::sys::fs::File>,
 }
 
 /// How long a launch waits for a Picacho that holds the lock, but isn't
@@ -112,16 +112,16 @@ fn lock_path(dir: &Path) -> PathBuf {
 
 /// Takes the instance lock: `Ok(Some)` when this process now holds it,
 /// `Ok(None)` when another does.
-fn lock(dir: &Path) -> std::io::Result<Option<std::fs::File>> {
-    let file = std::fs::OpenOptions::new()
+fn lock(dir: &Path) -> std::io::Result<Option<crate::sys::fs::File>> {
+    let file = crate::sys::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(lock_path(dir))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
-        Err(std::fs::TryLockError::Error(e)) => Err(e),
+        Err(crate::sys::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(crate::sys::fs::TryLockError::Error(e)) => Err(e),
     }
 }
 
@@ -149,9 +149,9 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+        crate::sys::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
         // Where a link leads: the folder itself is what must be private.
-        let meta = std::fs::metadata(dir)?;
+        let meta = crate::sys::fs::metadata(dir)?;
         if !meta.is_dir() || meta.uid() != current_uid() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
@@ -159,12 +159,12 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
             ));
         }
         if meta.mode() & 0o077 != 0 {
-            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+            crate::sys::fs::set_permissions(dir, crate::sys::fs::Permissions::from_mode(0o700))?;
         }
         Ok(())
     }
     #[cfg(not(unix))]
-    std::fs::create_dir_all(dir)
+    crate::sys::fs::create_dir_all(dir)
 }
 
 #[cfg(unix)]
@@ -250,9 +250,9 @@ pub fn claim(dir: &Path, requests: &[String]) -> Option<Claim> {
         // asked for again meanwhile; asked for only once, this launch said
         // Picacho wasn't responding after the moment it took to exit.
         Ok(None) => {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             while start.elapsed() < STARTING {
-                std::thread::sleep(Duration::from_millis(100));
+                crate::sys::thread::sleep(Duration::from_millis(100));
                 if pass_on(&path).is_ok() {
                     return Some(Claim::Forwarded);
                 }
@@ -292,13 +292,13 @@ fn forward(path: &Path, message: &str) -> std::io::Result<()> {
 }
 
 #[cfg(unix)]
-fn listen(path: PathBuf, lock: Option<std::fs::File>) -> std::io::Result<Listener> {
+fn listen(path: PathBuf, lock: Option<crate::sys::fs::File>) -> std::io::Result<Listener> {
     use std::os::unix::fs::PermissionsExt;
     // Nobody answered: the file is left from a Picacho that didn't quit
     // cleanly.
-    let _ = std::fs::remove_file(&path);
+    let _ = crate::sys::fs::remove_file(&path);
     let listener = std::os::unix::net::UnixListener::bind(&path)?;
-    let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    let _ = crate::sys::fs::set_permissions(&path, crate::sys::fs::Permissions::from_mode(0o600));
     Ok(Listener {
         listener,
         path,
@@ -308,7 +308,7 @@ fn listen(path: PathBuf, lock: Option<std::fs::File>) -> std::io::Result<Listene
 
 #[cfg(windows)]
 fn forward(path: &Path, message: &str) -> std::io::Result<()> {
-    let saved = std::fs::read_to_string(path)?;
+    let saved = crate::sys::fs::read_to_string(path)?;
     let (port, key) = saved
         .trim()
         .split_once(' ')
@@ -325,7 +325,7 @@ fn forward(path: &Path, message: &str) -> std::io::Result<()> {
 /// the data directory, limited to this user first), so other accounts on
 /// the computer can't open Picacho's window.
 #[cfg(windows)]
-fn listen(path: PathBuf, lock: Option<std::fs::File>) -> std::io::Result<Listener> {
+fn listen(path: PathBuf, lock: Option<crate::sys::fs::File>) -> std::io::Result<Listener> {
     // Best effort, as in `Store::open`: FAT and some network drives keep no
     // access lists, and Picacho still runs there.
     if let Some(dir) = path.parent() {
@@ -334,7 +334,7 @@ fn listen(path: PathBuf, lock: Option<std::fs::File>) -> std::io::Result<Listene
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0))?;
     let port = listener.local_addr()?.port();
     let key = uuid::Uuid::new_v4().simple().to_string();
-    std::fs::write(&path, format!("{port} {key}"))?;
+    crate::sys::fs::write(&path, format!("{port} {key}"))?;
     Ok(Listener {
         listener,
         key,
@@ -349,7 +349,7 @@ impl Listener {
     /// gone. Returns the path to [`release`] when quitting.
     pub fn serve(self, mut show: impl FnMut() -> bool + Send + 'static) -> PathBuf {
         let path = self.path.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name("picacho-instance".into())
             .spawn(move || {
                 for stream in self.listener.incoming() {
@@ -404,11 +404,11 @@ impl Listener {
 
 /// The line a launch sends, read within `SAY_WITHIN` and `MAX_LINE`.
 fn read_message<S: Read + Timed>(stream: S) -> Option<String> {
-    let deadline = std::time::Instant::now() + SAY_WITHIN;
+    let deadline = web_time::Instant::now() + SAY_WITHIN;
     let mut reader = BufReader::new(stream.take(MAX_LINE));
     let mut line = Vec::new();
     loop {
-        let left = deadline.checked_duration_since(std::time::Instant::now())?;
+        let left = deadline.checked_duration_since(web_time::Instant::now())?;
         if left.is_zero() {
             return None;
         }
@@ -460,7 +460,7 @@ impl Listener {
 /// Removes the socket (or port file) as the app quits, so the next launch
 /// starts afresh rather than trying to reach this one.
 pub fn release(path: &Path) {
-    let _ = std::fs::remove_file(path);
+    let _ = crate::sys::fs::remove_file(path);
 }
 
 #[cfg(test)]
@@ -472,7 +472,7 @@ mod tests {
     /// there (`/var/folders/…/T/`) with a whole UUID in it overran.
     fn test_dir(name: &str) -> std::path::PathBuf {
         let id = uuid::Uuid::new_v4().simple().to_string();
-        std::env::temp_dir().join(format!("picacho-{name}-{}", &id[..12]))
+        crate::sys::temp_dir().join(format!("picacho-{name}-{}", &id[..12]))
     }
 
     /// A launch's message is read to its line's end, and no further than
@@ -485,14 +485,14 @@ mod tests {
         assert_eq!(read_message(b).as_deref(), Some("show"));
         let (mut a, b) = std::os::unix::net::UnixStream::pair().unwrap();
         // Written from another thread: more than a socket's buffer may hold.
-        let writer = std::thread::spawn(move || {
+        let writer = crate::sys::thread::spawn(move || {
             let _ = a.write_all(&vec![b'x'; 2 * MAX_LINE as usize]);
         });
         assert_eq!(read_message(b).map(|l| l.len()), Some(MAX_LINE as usize));
         let _ = writer.join();
         // Saying nothing: given up on after the deadline.
         let (_a, b) = std::os::unix::net::UnixStream::pair().unwrap();
-        let start = std::time::Instant::now();
+        let start = web_time::Instant::now();
         assert_eq!(read_message(b), None);
         assert!(start.elapsed() < SAY_WITHIN + Duration::from_secs(1));
     }
@@ -508,7 +508,7 @@ mod tests {
         assert!(!usable_token("line\nbreak"));
         assert!(!usable_token(&"x".repeat(300)));
         let dir = test_dir("activate");
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let listener = claim_resident(&dir).expect("a fresh folder is claimed");
         let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
         let socket = listener.serve(move || {
@@ -522,20 +522,20 @@ mod tests {
         assert_eq!(token.as_deref(), Some("kwin-1234_TIME5678"));
         assert_eq!(take_activation(), None, "used once");
         release(&socket);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn one_process_holds_the_lock() {
         let dir = test_dir("instance");
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let held = lock(&dir).unwrap();
         assert!(held.is_some());
         // Another holder (here, another handle) is refused while it's held.
         assert!(lock(&dir).unwrap().is_none());
         drop(held);
         assert!(lock(&dir).unwrap().is_some());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     /// Exercises the full background-process handover path:
@@ -549,11 +549,11 @@ mod tests {
     #[test]
     fn background_handover_passes_requests_to_main_window() {
         let dir = test_dir("handover");
-        std::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let eml = dir.join("note.eml");
         let msg = dir.join("outlook.msg");
-        std::fs::write(&eml, "Subject: Hi\r\n\r\nHello").unwrap();
-        std::fs::write(&msg, b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1").unwrap();
+        crate::sys::fs::write(&eml, "Subject: Hi\r\n\r\nHello").unwrap();
+        crate::sys::fs::write(&msg, b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1").unwrap();
 
         // Drain any stale global requests from earlier tests.
         let _ = super::super::launch::take();
@@ -618,6 +618,6 @@ mod tests {
         // Second load must be empty (file removed on consume).
         assert!(super::super::launch::load_pending(&dir).is_empty());
 
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 }

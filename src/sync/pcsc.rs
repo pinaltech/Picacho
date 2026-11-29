@@ -15,10 +15,10 @@
 #![cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 #![allow(clippy::unnecessary_cast)]
 use card_backend::{CardBackend, SmartcardError};
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 use card_backend::{CardCaps, CardTransaction, PinType};
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 mod platform {
     use std::ffi::{c_char, c_void};
 
@@ -92,7 +92,7 @@ mod platform {
     pub const CONNECT: &[u8] = b"SCardConnect\0";
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 use platform::*;
 
 /// PC/SC's answers that matter here (`SCARD_*`, as unsigned 32-bit codes).
@@ -103,7 +103,7 @@ const NO_SMARTCARD: u32 = 0x8010_000C;
 const RESET: u32 = 0x8010_0068;
 const INSUFFICIENT_BUFFER: u32 = 0x8010_0008;
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 struct Library {
     _lib: libloading::Library,
     establish: Establish,
@@ -118,7 +118,7 @@ struct Library {
 }
 
 /// The system's PC/SC library, loaded once; `Err` says why it can't be.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 fn library() -> Result<&'static Library, String> {
     static LIB: std::sync::OnceLock<Result<Library, String>> = std::sync::OnceLock::new();
     LIB.get_or_init(|| {
@@ -169,12 +169,12 @@ fn describe(rv: u32) -> String {
 }
 
 /// A PC/SC context: the connection to the smart card service.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 struct Session {
     lib: &'static Library,
     context: Context,
 }
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl Drop for Session {
     fn drop(&mut self) {
         // SAFETY: the context was established and is released once.
@@ -184,7 +184,7 @@ impl Drop for Session {
 
 /// The readers with a card in them, each as a backend openpgp-card can
 /// open; readers that can't be connected to (empty ones) are left out.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 pub fn cards() -> Result<Vec<Box<dyn CardBackend + Send + Sync>>, SmartcardError> {
     let lib = library().map_err(|e| SmartcardError::ContextError(t!("security-keys-no-pcsc-library", error = e)))?;
     let mut context: Context = 0;
@@ -204,12 +204,12 @@ pub fn cards() -> Result<Vec<Box<dyn CardBackend + Send + Sync>>, SmartcardError
     Ok(out)
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 pub fn cards() -> Result<Vec<Box<dyn CardBackend + Send + Sync>>, SmartcardError> {
     Err(SmartcardError::ContextError(t!("security-keys-not-on-this-device").into()))
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 fn list_readers(session: &Session) -> Result<Vec<std::ffi::CString>, SmartcardError> {
     let mut len: Dword = 0;
     // SAFETY: asks for the size the multi-string needs.
@@ -246,7 +246,7 @@ fn split_readers(buffer: &[u8]) -> Vec<std::ffi::CString> {
 }
 
 /// One card, connected (shared with other programs).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 pub struct PcscCard {
     session: std::sync::Arc<Session>,
     handle: Handle,
@@ -256,13 +256,13 @@ pub struct PcscCard {
 
 // SAFETY: the handle is an integer PC/SC lets any thread use; calls on
 // one card are serialized by `&mut self`.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 unsafe impl Send for PcscCard {}
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 unsafe impl Sync for PcscCard {}
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 unsafe impl Send for Session {}
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 unsafe impl Sync for Session {}
 
 /// SCARD_SHARE_SHARED, SCARD_PROTOCOL_T0 | T1, SCARD_LEAVE_CARD.
@@ -270,7 +270,7 @@ const SHARE_SHARED: u32 = 2;
 const PROTOCOLS: u32 = 1 | 2;
 const LEAVE_CARD: u32 = 0;
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl PcscCard {
     fn connect(session: std::sync::Arc<Session>, reader: &std::ffi::CStr) -> Result<Self, SmartcardError> {
         let mut handle: Handle = 0;
@@ -293,7 +293,7 @@ impl PcscCard {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl Drop for PcscCard {
     fn drop(&mut self) {
         // SAFETY: the handle was connected and is let go once.
@@ -301,7 +301,7 @@ impl Drop for PcscCard {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl CardBackend for PcscCard {
     fn limit_card_caps(&self, card_caps: CardCaps) -> CardCaps {
         card_caps
@@ -342,12 +342,12 @@ impl CardBackend for PcscCard {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 struct PcscTransaction<'c> {
     card: &'c mut PcscCard,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl Drop for PcscTransaction<'_> {
     fn drop(&mut self) {
         // SAFETY: the transaction begun in `transaction` ends once.
@@ -355,7 +355,7 @@ impl Drop for PcscTransaction<'_> {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 impl CardTransaction for PcscTransaction<'_> {
     fn transmit(&mut self, cmd: &[u8], buf_size: usize) -> Result<Vec<u8>, SmartcardError> {
         let lib = self.card.session.lib;

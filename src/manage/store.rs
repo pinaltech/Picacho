@@ -40,7 +40,7 @@ pub struct Store {
     /// `set_encrypted`, which opens it again on the new file.
     pref_db: Arc<Mutex<Connection>>,
     pref_tx: Mutex<Option<mpsc::Sender<()>>>,
-    pref_thread: Mutex<Option<std::thread::JoinHandle<()>>>,
+    pref_thread: Mutex<Option<crate::sys::thread::JoinHandle<()>>>,
     /// What `widget_scans` last found in each account, with the account's
     /// scan generation then.
     widget_scans: Mutex<HashMap<String, WidgetScan>>,
@@ -201,11 +201,11 @@ impl Store {
     /// Opens the store in `path`, keeping its database key (when it has
     /// one, or is given one by `set_encrypted`) in `keys`.
     pub fn open_with_keys(path: &Path, keys: Arc<dyn KeyStore>) -> Result<Self> {
-        std::fs::create_dir_all(path)?;
+        crate::sys::fs::create_dir_all(path)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+            crate::sys::fs::set_permissions(path, crate::sys::fs::Permissions::from_mode(0o700))?;
         }
         // The same on Windows: the folder's access list names only this
         // user. Best effort, as some file systems (FAT, network shares)
@@ -448,7 +448,7 @@ impl Store {
         let pref_db = Arc::new(Mutex::new(connect(&file, key.as_ref())?));
         let writer = pref_db.clone();
         let queue = prefs.clone();
-        let thread = std::thread::Builder::new()
+        let thread = crate::sys::thread::Builder::new()
             .name("preferences".into())
             .spawn(move || write_preferences(&writer, &queue, rx))?;
         let store = Self {
@@ -570,12 +570,12 @@ impl Store {
         }
         drop(std::mem::replace(&mut *held.prefs, closed()?));
         let replaced = (|| -> Result<()> {
-            std::fs::rename(&converting, &file).with_context(|| t!("manage-store-couldnt-replace-the-local-database"))?;
+            crate::sys::fs::rename(&converting, &file).with_context(|| t!("manage-store-couldnt-replace-the-local-database"))?;
             // The old file's log and index, now empty, are not the new one's.
             for suffix in ["-wal", "-shm"] {
                 let mut name = file.clone().into_os_string();
                 name.push(suffix);
-                let _ = std::fs::remove_file(PathBuf::from(name));
+                let _ = crate::sys::fs::remove_file(PathBuf::from(name));
             }
             Ok(())
         })();
@@ -641,7 +641,7 @@ impl Store {
                     };
                 }
             }
-            std::thread::sleep(Duration::from_millis(5));
+            crate::sys::thread::sleep(Duration::from_millis(5));
         }
     }
     /// The writing connection, held until the returned guard is dropped.
@@ -3472,7 +3472,7 @@ fn remove_database_files(file: &Path) {
     for suffix in ["", "-journal", "-wal", "-shm"] {
         let mut name = file.as_os_str().to_owned();
         name.push(suffix);
-        let _ = std::fs::remove_file(PathBuf::from(name));
+        let _ = crate::sys::fs::remove_file(PathBuf::from(name));
     }
 }
 
@@ -3622,7 +3622,7 @@ const PARCEL_SEARCH_TEXT: usize = 50_000;
 /// `f` of each of `items`, in order, on as many threads as there are
 /// cores (up to 8), each a part of the list.
 fn parallel_map<T: Send, U: Send>(items: Vec<T>, f: impl Fn(T) -> U + Sync) -> Vec<U> {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let threads = crate::sys::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     if threads < 2 || items.len() < 2 {
         return items.into_iter().map(f).collect();
     }
@@ -3633,7 +3633,7 @@ fn parallel_map<T: Send, U: Send>(items: Vec<T>, f: impl Fn(T) -> U + Sync) -> V
         parts.push(items.by_ref().take(size).collect());
     }
     let f = &f;
-    std::thread::scope(|scope| {
+    crate::sys::thread::scope(|scope| {
         let handles: Vec<_> = parts
             .into_iter()
             .map(|part| scope.spawn(move || part.into_iter().map(f).collect::<Vec<U>>()))
@@ -3871,7 +3871,7 @@ fn write_preferences(db: &Mutex<Connection>, queue: &PrefQueue, rx: mpsc::Receiv
                     break;
                 }
                 if attempt < 2 {
-                    std::thread::sleep(Duration::from_millis(200));
+                    crate::sys::thread::sleep(Duration::from_millis(200));
                 }
             }
         }
@@ -3890,9 +3890,14 @@ fn write_preferences(db: &Mutex<Connection>, queue: &PrefQueue, rx: mpsc::Receiv
 // The service name predates the Picacho name; keep it so saved credentials
 // stay readable.
 const SECRET_SERVICE: &str = "com.pinal.native-mail";
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
 pub fn secret_entry(id: &str) -> Result<keyring::Entry> {
     keyring::Entry::new(SECRET_SERVICE, id).with_context(|| t!("manage-store-cannot-access-the-system-keychain"))
+}
+/// The browser keeps them in its storage for the site (`web::secrets`).
+#[cfg(target_family = "wasm")]
+pub fn secret_entry(id: &str) -> Result<crate::web::secrets::Entry> {
+    Ok(crate::web::secrets::Entry::new(SECRET_SERVICE, id)?)
 }
 /// iOS keeps credentials in the app's own Keychain (Protected Data); Android
 /// keeps them in the app's SharedPreferences, encrypted with a key held by the
@@ -3923,8 +3928,10 @@ pub fn read_secret(id: &str) -> Result<Secret> {
     )
     .with_context(|| t!("manage-store-saved-credentials-could-not-be-read"))
 }
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
 use keyring::Error as KeychainError;
+#[cfg(target_family = "wasm")]
+use crate::web::secrets::Error as KeychainError;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 use keyring_core::Error as KeychainError;
 /// A keychain entry's text as stored, or `None` when there is none.
@@ -4021,7 +4028,7 @@ pub fn write_secret(id: &str, s: &Secret) -> Result<()> {
 mod tests {
     use super::*;
     fn temp_store() -> Result<(std::path::PathBuf, Store)> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         Ok((p, s))
     }
@@ -4065,13 +4072,13 @@ mod tests {
         assert_eq!(store.unread_ids("a", Folder::All)?, ["a:inbox:2", "a:inbox:3"]);
         assert_eq!(store.by_message_id("<2@x>")?.map(|m| m.id).as_deref(), Some("a:inbox:2"));
         drop(store);
-        let _ = std::fs::remove_dir_all(p);
+        let _ = crate::sys::fs::remove_dir_all(p);
         Ok(())
     }
 
     /// Whether any file in `dir` holds `needle` as it is.
     fn files_hold(dir: &Path, needle: &[u8]) -> Result<bool> {
-        for entry in std::fs::read_dir(dir)? {
+        for entry in crate::sys::fs::read_dir(dir)? {
             let path = entry?.path();
             if path.is_dir() {
                 if files_hold(&path, needle)? {
@@ -4079,7 +4086,7 @@ mod tests {
                 }
                 continue;
             }
-            let bytes = std::fs::read(path)?;
+            let bytes = crate::sys::fs::read(path)?;
             if bytes.windows(needle.len()).any(|w| w == needle) {
                 return Ok(true);
             }
@@ -4093,7 +4100,7 @@ mod tests {
     /// key, and decrypting puts it back as it was and forgets the key.
     #[test]
     fn the_database_is_encrypted_and_decrypted_in_place() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let keys: Arc<vault::MemoryKeys> = Arc::default();
         let store = Store::open_with_keys(&p, keys.clone())?;
         let mail = |id: &str, body: &str| Mail {
@@ -4140,7 +4147,7 @@ mod tests {
         let missing = Store::open_with_keys(&p, Arc::new(vault::MemoryKeys::default()));
         assert_eq!(missing.err().as_ref().and_then(vault::key_problem), Some(vault::KeyProblem::Missing));
         let other: Arc<vault::MemoryKeys> = Arc::default();
-        let name = std::fs::read_to_string(p.join(vault::KEY_NAME_FILE))?;
+        let name = crate::sys::fs::read_to_string(p.join(vault::KEY_NAME_FILE))?;
         other.save(&name, &"ab".repeat(32))?;
         let wrong = Store::open_with_keys(&p, other);
         assert_eq!(wrong.err().as_ref().and_then(vault::key_problem), Some(vault::KeyProblem::Wrong));
@@ -4165,7 +4172,7 @@ mod tests {
         assert!(!store.encrypted());
         assert!(!vault::is_encrypted(&p.join(vault::DATABASE_FILE))?);
         assert_eq!(store.search_texts(&words(&["pinecone"]), &[], 10)?, vec!["2".to_string()]);
-        let name = std::fs::read_to_string(p.join(vault::KEY_NAME_FILE))?;
+        let name = crate::sys::fs::read_to_string(p.join(vault::KEY_NAME_FILE))?;
         assert!(keys.load(&name)?.is_none(), "the key is forgotten");
         drop(store);
         // Plain again: opened without any key.
@@ -4174,7 +4181,7 @@ mod tests {
         let mode: String = store.read().query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
         assert_eq!(mode, "wal");
         drop(store);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
 
@@ -4186,16 +4193,16 @@ mod tests {
     #[test]
     fn draft_files_follow_the_encryption_through_failures_and_crashes() -> Result<()> {
         use crate::manage::sealed_files;
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let keys: Arc<vault::MemoryKeys> = Arc::default();
         let store = Store::open_with_keys(&p, keys.clone())?;
         let dir = p.join(sealed_files::DIR).join("d");
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         let file = dir.join("budget.txt");
-        std::fs::write(&file, b"Secret budget")?;
+        crate::sys::fs::write(&file, b"Secret budget")?;
         let partials = p.join("partial-downloads");
-        std::fs::create_dir_all(&partials)?;
-        std::fs::write(partials.join("0123"), b"Subject: raw mail")?;
+        crate::sys::fs::create_dir_all(&partials)?;
+        crate::sys::fs::write(partials.join("0123"), b"Subject: raw mail")?;
         store.set_encrypted(true)?;
         assert!(!files_hold(&p, b"Secret budget")?, "the draft's file is sealed");
         assert!(!partials.join("0123").exists(), "plain partial downloads are gone");
@@ -4204,16 +4211,16 @@ mod tests {
         // Decrypting with a file no key here opens: an error, the database
         // decrypted, what could be opened opened, the old key kept.
         let stranger = dir.join("stranger.bin");
-        std::fs::write(&stranger, b"PICACHO-SEALED1\n0123456789ab0123456789abcdef")?;
+        crate::sys::fs::write(&stranger, b"PICACHO-SEALED1\n0123456789ab0123456789abcdef")?;
         assert!(store.set_encrypted(false).is_err());
         assert!(!store.encrypted());
-        assert_eq!(std::fs::read(&file)?, b"Secret budget");
-        let journal = std::fs::read_to_string(p.join(sealed_files::JOURNAL))?;
+        assert_eq!(crate::sys::fs::read(&file)?, b"Secret budget");
+        let journal = crate::sys::fs::read_to_string(p.join(sealed_files::JOURNAL))?;
         let kept = journal.lines().nth(1).context("a key kept")?.to_owned();
         assert!(keys.load(&kept)?.is_some());
         // The same switch again doesn't return at once: it tries again.
         assert!(store.set_encrypted(false).is_err());
-        std::fs::remove_file(&stranger)?;
+        crate::sys::fs::remove_file(&stranger)?;
         store.set_encrypted(false)?;
         assert!(!p.join(sealed_files::JOURNAL).exists());
         assert!(keys.load(&kept)?.is_none(), "forgotten once every file followed");
@@ -4222,10 +4229,10 @@ mod tests {
         // opening the store again seals them.
         store.set_encrypted(true)?;
         drop(store);
-        std::fs::write(&file, b"Secret budget")?;
-        std::fs::write(p.join(sealed_files::JOURNAL), "picacho draft files migration 1\n")?;
-        std::fs::create_dir_all(&partials)?;
-        std::fs::write(partials.join("0123"), b"Subject: raw mail")?;
+        crate::sys::fs::write(&file, b"Secret budget")?;
+        crate::sys::fs::write(p.join(sealed_files::JOURNAL), "picacho draft files migration 1\n")?;
+        crate::sys::fs::create_dir_all(&partials)?;
+        crate::sys::fs::write(partials.join("0123"), b"Subject: raw mail")?;
         let store = Store::open_with_keys(&p, keys.clone())?;
         assert!(store.encrypted());
         assert!(!files_hold(&p, b"Secret budget")?, "sealed on opening");
@@ -4234,7 +4241,7 @@ mod tests {
         assert_eq!(sealed_files::read(&file)?, b"Secret budget");
         drop(store);
         sealed_files::set_key(&p, None);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
 
@@ -4242,7 +4249,7 @@ mod tests {
     /// one opens in its place.
     #[test]
     fn an_unreadable_database_is_moved_aside_to_start_over() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let keys: Arc<vault::MemoryKeys> = Arc::default();
         let store = Store::open_with_keys(&p, keys.clone())?;
         store.set_preference("old", "yes")?;
@@ -4257,17 +4264,17 @@ mod tests {
         assert_eq!(fresh.preference("old"), None);
         drop(fresh);
         // With its key, the file moved aside still opens.
-        let back = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&back)?;
-        std::fs::copy(&aside, back.join(vault::DATABASE_FILE))?;
+        let back = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&back)?;
+        crate::sys::fs::copy(&aside, back.join(vault::DATABASE_FILE))?;
         let mut name = aside.clone().into_os_string();
         name.push(".keychain");
-        std::fs::copy(PathBuf::from(name), back.join(vault::KEY_NAME_FILE))?;
+        crate::sys::fs::copy(PathBuf::from(name), back.join(vault::KEY_NAME_FILE))?;
         let restored = Store::open_with_keys(&back, keys)?;
         assert_eq!(restored.preference("old").as_deref(), Some("yes"));
         drop(restored);
-        std::fs::remove_dir_all(p)?;
-        std::fs::remove_dir_all(back)?;
+        crate::sys::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(back)?;
         Ok(())
     }
 
@@ -4278,13 +4285,13 @@ mod tests {
         let (p, store) = temp_store()?;
         store.set_preference("kept", "yes")?;
         drop(store);
-        std::fs::write(p.join(vault::CONVERTING_FILE), b"half a database")?;
+        crate::sys::fs::write(p.join(vault::CONVERTING_FILE), b"half a database")?;
         let store = Store::open_with_keys(&p, Arc::new(vault::MemoryKeys::default()))?;
         assert!(!p.join(vault::CONVERTING_FILE).exists());
         assert_eq!(store.preference("kept").as_deref(), Some("yes"));
         assert!(!store.encrypted());
         drop(store);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
 
@@ -4384,7 +4391,7 @@ mod tests {
         }
         drop(db);
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// Starred and All Mail are marked read in the cache without reading
@@ -4413,7 +4420,7 @@ mod tests {
         s.mark_mailbox_read("demo", Folder::All)?;
         assert!(s.unread_summaries("demo", Folder::All)?.is_empty());
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// Sources are read in batches bounded by their size, not only their
@@ -4446,7 +4453,7 @@ mod tests {
         let all: Vec<String> = batches.concat();
         assert_eq!(all, ms.iter().map(|m| m.id.clone()).collect::<Vec<_>>());
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// A source as large as a download may be reads back whole; background
@@ -4462,14 +4469,14 @@ mod tests {
         let (kept, source) = s.read().query_row("SELECT raw, source FROM messages WHERE id=?1", [&ms[0].id], |r| source_columns(r, 0))?;
         assert!(unpack_scan(kept, source).is_none());
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// The full-text index follows messages as they are saved, changed and
     /// deleted, and takes in messages cached before it.
     #[test]
     fn message_text_is_searchable_on_this_computer() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("picacho-fts-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("picacho-fts-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&p)?;
         let mail = |id: &str, subject: &str, body: &str| Mail {
             id: id.into(),
@@ -4544,7 +4551,7 @@ mod tests {
         assert!(store.index_texts(100)? > 0);
         assert_eq!(store.search_texts(&words(&["invoice"]), &[], 10)?, vec!["2".to_string()]);
         drop(store);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// Removing an account forgets its preferences, not other accounts'.
@@ -4565,14 +4572,14 @@ mod tests {
         assert_eq!(s.preference("jmap_state:gone:inbox"), None);
         assert!(s.preference("jmap_state:gone2:inbox").is_some());
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     /// RFC 8474 §5.1: copies with one EMAILID share a downloaded source,
     /// in the same account only, found through the `email_id` index.
     #[test]
     fn email_id_copies_share_downloaded_content() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         let mut ms = demo_mail();
         for (m, id) in ms.iter_mut().zip(["M1", "M1", "M2", ""]) {
@@ -4595,12 +4602,12 @@ mod tests {
         };
         assert!(plan.iter().any(|d| d.contains("INDEX email_id")), "{plan:?}");
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     #[test]
     fn gmail_copies_share_downloaded_content() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         let mut ms = demo_mail();
         // Two labels of one message, a second message, and one without an ID.
@@ -4618,12 +4625,12 @@ mod tests {
         assert_eq!(s.share_gmail_raw("other")?, 0);
         assert_eq!(s.share_gmail_raw("demo")?, 0);
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     #[test]
     fn preferences_set_soon_read_back_at_once_and_reach_the_cache() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         // The writer is held, as a long synchronization would.
         let held = s.db.lock().unwrap();
@@ -4640,12 +4647,12 @@ mod tests {
         let s = Store::open(&p)?;
         assert_eq!(s.preference("sort").as_deref(), Some("newest"));
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     #[test]
     fn preferences_that_cannot_be_saved_say_why() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         s.set_preference("sort", "newest")?;
         let ok = s.set_preference_soon("theme", "dark");
@@ -4660,12 +4667,12 @@ mod tests {
         // The value saved before is what reads back.
         assert_eq!(s.preference("sort").as_deref(), Some("newest"));
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     #[test]
     fn all_mail_lists_every_folder_once_without_drafts() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         let mail = |id: &str, folder: Folder, remote: &str, message_id: &str, date: i64| Mail {
             id: id.into(),
@@ -4696,12 +4703,12 @@ mod tests {
         assert_eq!(all[2].folder, Folder::Trash);
         assert_eq!(s.messages("a", Folder::All, 2)?.len(), 2);
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
     #[test]
     fn cache_roundtrip_and_account_isolation() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("mail-test-{}", uuid::Uuid::new_v4()));
         let s = Store::open(&p)?;
         let mut ms = demo_mail();
         s.save_messages(&ms)?;
@@ -4759,7 +4766,7 @@ mod tests {
         assert!(s.preference(&other_reading).is_some());
         assert!(s.preference("reading_defaults").is_some());
         drop(s);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
 }
@@ -4972,7 +4979,7 @@ mod snapshot_tests {
     /// one-time pass moves them, giving the freed space back.
     #[test]
     fn sources_are_kept_compressed_and_read_back_whole() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-packed-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-packed-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Gmail);
         let mut saved = Vec::new();
@@ -4999,7 +5006,7 @@ mod snapshot_tests {
         // Headers are read from every kind.
         assert_eq!(store.backfill_subscriptions()?, 6);
         store.write().execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
-        let before = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let before = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         assert_eq!(store.pack_saved_sources()?, 5);
         for (id, raw) in &saved {
             let (kept, source) = columns(&store, id)?;
@@ -5010,11 +5017,11 @@ mod snapshot_tests {
         assert_eq!(mode, 2, "a new database frees pages as it goes");
         // Five sources of some 740 KB each are given back (the text kept
         // in `data` stays).
-        let after = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let after = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         assert!(before - after > 3_000_000, "{before} -> {after}");
         assert_eq!(store.pack_saved_sources()?, 0, "once");
         assert!(!store.compact_on_quit()?, "nothing to rebuild");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5024,7 +5031,7 @@ mod snapshot_tests {
     /// first, and moved into `source` by the next pass.
     #[test]
     fn older_builds_see_compressed_sources_as_not_downloaded() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-older-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-older-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Imap);
         let (id, raw) = big_source(&store, &a, 1)?;
@@ -5040,7 +5047,7 @@ mod snapshot_tests {
         assert_eq!(store.pack_saved_sources()?, 1);
         assert_eq!(columns(&store, &id)?.0, None);
         assert_eq!(store.raw(&id)?, Some(again));
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5066,8 +5073,8 @@ mod snapshot_tests {
     /// another write holds the cache, and only once.
     #[test]
     fn an_older_database_is_compacted_once_at_quitting() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-compact-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&path)?;
+        let path = crate::sys::temp_dir().join(format!("picacho-compact-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&path)?;
         // Made as earlier builds made it: without incremental vacuum.
         Connection::open(path.join("mail.sqlite3"))?.execute_batch(
             "PRAGMA journal_mode=WAL; CREATE TABLE messages (id TEXT PRIMARY KEY, account TEXT NOT NULL, folder TEXT NOT NULL, date INTEGER NOT NULL, data TEXT NOT NULL, raw BLOB);",
@@ -5091,11 +5098,11 @@ mod snapshot_tests {
             let _writing = store.write();
             assert!(!store.compact_on_quit()?, "another write holds the cache");
         }
-        let before = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let before = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         assert!(store.compact_on_quit()?);
         assert_eq!(pragma("auto_vacuum")?, 2);
         assert_eq!(pragma("freelist_count")?, 0);
-        let after = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let after = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         // The pages the moved sources freed are given back (what's kept,
         // the text and its full-text index, stays).
         let freed = (free * pragma("page_size")?) as u64;
@@ -5112,12 +5119,12 @@ mod snapshot_tests {
             store.save_raw(&format!("{}:{i}", a.id), &noise(i))?;
         }
         store.write().execute("DELETE FROM messages", [])?;
-        let before = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let before = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         assert!(store.compact_on_quit()?);
         assert_eq!(pragma("freelist_count")?, 0);
-        let after = std::fs::metadata(path.join("mail.sqlite3"))?.len();
+        let after = crate::sys::fs::metadata(path.join("mail.sqlite3"))?.len();
         assert!(after < before / 2, "{before} -> {after}");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
     fn big_source_len(i: usize) -> usize {
@@ -5128,24 +5135,24 @@ mod snapshot_tests {
     /// state) writes nothing to the disk; a change is still saved.
     #[test]
     fn unchanged_saves_write_nothing() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-noop-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-noop-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let state = MailboxState { validity: 1, uid_next: 9, exists: 8, modseq: Some(3), days: 0, ..Default::default() };
         store.set_preference("folders:a", "[]")?;
         store.save_mailbox_state("a", "INBOX", Some(&state))?;
         let wal = path.join("mail.sqlite3-wal");
-        let before = std::fs::metadata(&wal)?.len();
+        let before = crate::sys::fs::metadata(&wal)?.len();
         for _ in 0..50 {
             store.set_preference("folders:a", "[]")?;
             store.save_mailbox_state("a", "INBOX", Some(&state))?;
         }
-        assert_eq!(std::fs::metadata(&wal)?.len(), before, "nothing written");
+        assert_eq!(crate::sys::fs::metadata(&wal)?.len(), before, "nothing written");
         store.set_preference("folders:a", "[1]")?;
         let next = MailboxState { uid_next: 10, ..state };
         store.save_mailbox_state("a", "INBOX", Some(&next))?;
         assert_eq!(store.preference("folders:a").as_deref(), Some("[1]"));
         assert_eq!(store.mailbox_state("a", "INBOX")?.map(|s| s.uid_next), Some(10));
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5153,7 +5160,7 @@ mod snapshot_tests {
     /// every message's JSON: their WHERE must match the indexes' exactly.
     #[test]
     fn frequent_counts_use_their_indexes() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-plans-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-plans-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let plan = |sql: &str| -> Result<String> {
             let db = store.read();
@@ -5176,7 +5183,7 @@ mod snapshot_tests {
         store.subscriptions(&["a".into()])?;
         store.download_counts(9, &[("a".into(), 0)])?;
         store.missing("a", 9, 5, 0)?;
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5184,7 +5191,7 @@ mod snapshot_tests {
     /// gets it from its saved source, for the accounts asked about only.
     #[test]
     fn subscriptions_are_found_in_saved_sources_of_the_accounts_asked() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-backfill-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-backfill-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let raw = b"From: News <news@shop.example>\r\nSubject: Sale\r\nList-Unsubscribe: <https://shop.example/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nBody";
         let accounts = [Account::new(Provider::Proton), Account::new(Provider::Proton)];
@@ -5203,7 +5210,7 @@ mod snapshot_tests {
         assert_eq!(found.len(), 1);
         assert!(found[0].one_click);
         assert!(store.subscriptions(&[accounts[1].id.clone()])?.is_empty(), "not asked about");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5214,7 +5221,7 @@ mod snapshot_tests {
     /// don't.
     #[test]
     fn list_revision_follows_changes_to_listed_mail() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-revision-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-revision-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Imap);
         let id = format!("{}:INBOX:1:7", a.id);
@@ -5247,13 +5254,13 @@ mod snapshot_tests {
         store.write().execute_batch("CREATE TRIGGER fail_insert AFTER INSERT ON messages BEGIN SELECT RAISE(ABORT,'fixture'); END;")?;
         assert!(store.save_messages(std::slice::from_ref(&mail)).is_err());
         assert!(store.list_revision(&a.id) > deleted, "a rolled-back write");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
     #[test]
     fn failed_snapshot_transaction_restores_removed_messages_and_raw_data() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-atomic-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-atomic-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Imap);
         let remote = "受信箱:Projects";
@@ -5303,13 +5310,13 @@ mod snapshot_tests {
         assert!(store.message(&old_id)?.is_none());
         assert_eq!(store.messages(&a.id, mailbox, 300)?.len(), 1);
         drop(store);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
     #[test]
     fn failed_raw_write_never_commits_a_pop3_download_identity() -> Result<()> {
         let path =
-            std::env::temp_dir().join(format!("picacho-pop-atomic-{}", uuid::Uuid::new_v4()));
+            crate::sys::temp_dir().join(format!("picacho-pop-atomic-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Pop3);
         let mail = parse_message(
@@ -5324,7 +5331,7 @@ mod snapshot_tests {
         assert!(store.save_download(&mail, b"raw").is_err());
         assert!(store.message(&mail.id)?.is_none());
         drop(store);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

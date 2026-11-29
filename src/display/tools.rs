@@ -489,14 +489,14 @@ pub(super) fn decode_image_preview(bytes: Vec<u8>, mime: &str, name: &str) -> an
 #[cfg(target_os = "macos")]
 fn convert_with_sips(bytes: &[u8], name: &str) -> anyhow::Result<Vec<u8>> {
     // Readable by this user alone: it holds an attachment of their mail.
-    let dir = std::env::temp_dir().join(format!("picacho-sips-{}", uuid::Uuid::new_v4().simple()));
+    let dir = crate::sys::temp_dir().join(format!("picacho-sips-{}", uuid::Uuid::new_v4().simple()));
     {
         use std::os::unix::fs::DirBuilderExt as _;
-        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        crate::sys::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     }
     let src = dir.join(safe_file_name(name));
     let dst = dir.join("preview.png");
-    std::fs::write(&src, bytes)?;
+    crate::sys::fs::write(&src, bytes)?;
     let status = std::process::Command::new("/usr/bin/sips")
         .args(["-s", "format", "png"])
         .arg(&src)
@@ -506,11 +506,11 @@ fn convert_with_sips(bytes: &[u8], name: &str) -> anyhow::Result<Vec<u8>> {
         .stderr(std::process::Stdio::null())
         .status();
     let png = if status.is_ok_and(|s| s.success()) {
-        std::fs::read(&dst).ok()
+        crate::sys::fs::read(&dst).ok()
     } else {
         None
     };
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = crate::sys::fs::remove_dir_all(&dir);
     png.ok_or_else(|| anyhow::anyhow!(t!("tools-sips-couldnt-convert-image")))
 }
 
@@ -677,7 +677,7 @@ impl MailApp {
                                 cx,
                                 move |_| {
                                     let pdf = crate::display::html::print::message_pdf(&m, &from, &date, remote)?;
-                                    std::fs::write(&path, pdf)?;
+                                    crate::sys::fs::write(&path, pdf)?;
                                     Ok(())
                                 },
                                 |this, result: anyhow::Result<()>, cx| match result {
@@ -760,7 +760,7 @@ impl MailApp {
                             let apps = crate::display::open_with::apps_for(&path, &mime);
                             Ok((path, Some(apps)))
                         }
-                        #[cfg(any(target_os = "android", target_os = "ios"))]
+                        #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
                         {
                             let _ = mime;
                             Ok((path, None))
@@ -1129,7 +1129,7 @@ impl MailApp {
         };
         let (events, mut received) = futures::channel::mpsc::unbounded::<Event>();
         let title = m.subject.clone();
-        let started = std::thread::Builder::new().name("print".into()).spawn(move || {
+        let started = crate::sys::thread::Builder::new().name("print".into()).spawn(move || {
             let progress = events.clone();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 crate::display::html::print_windows::print_message(
@@ -1344,7 +1344,7 @@ impl MailApp {
                 }
             }
             WidgetAction::Panel => {
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
                 self.open_widget_window(w, cx);
             }
         }
@@ -1547,7 +1547,7 @@ pub(super) fn is_default_mail_app() -> Option<bool> {
             Some(path.to_ascii_lowercase().contains("picacho"))
         })
     }
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
     {
         None
     }
@@ -1603,7 +1603,7 @@ fn set_default_mail_app() -> anyhow::Result<(String, Option<bool>)> {
             is_default_mail_app(),
         ))
     }
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
     {
         anyhow::bail!(t!("tools-choose-your-default-email-app-in"))
     }
@@ -1670,8 +1670,8 @@ mod tests {
     /// An SVG from mail can't show files from this computer.
     #[test]
     fn svg_previews_load_no_files() {
-        let dir = std::env::temp_dir().join(format!("picacho-svg-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-svg-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("secret.png");
         image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]))
             .save(&png)
@@ -1684,7 +1684,7 @@ mod tests {
         let (_, out) = decode_image_preview(svg.into_bytes(), "image/svg+xml", "x.svg").unwrap();
         let shown = image::load_from_memory(&out).unwrap().to_rgba8();
         assert!(shown.pixels().all(|p| p[3] == 0), "the file's pixels must not be drawn");
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]

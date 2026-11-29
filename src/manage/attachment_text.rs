@@ -1071,7 +1071,7 @@ mod tests {
         z.extend(central_len.to_le_bytes());
         z.extend(central_at.to_le_bytes());
         z.extend(0u16.to_le_bytes());
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         assert_eq!(zip_entries(&z).len(), count as usize);
         let _ = office_text(&z, POWERPOINT);
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());

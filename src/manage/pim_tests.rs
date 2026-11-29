@@ -24,7 +24,7 @@ fn gmail(b: &Backend, port: u16) -> Result<Account> {
 }
 
 fn backend() -> Result<(Backend, std::path::PathBuf)> {
-    let path = std::env::temp_dir().join(format!("picacho-pim-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("picacho-pim-{}", uuid::Uuid::new_v4()));
     let mut b = Backend::new(Arc::new(Store::open(&path)?));
     b.test_secret = Some(Secret {
         password: "secret".into(),
@@ -169,7 +169,7 @@ fn calendars_of_several_sources_are_read_together_and_changed_where_they_are() -
     assert_eq!(b.calendar_server().unwrap().google_account, a.id);
     assert_eq!(b.default_calendar().unwrap().href, "google:ana@example.org");
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -231,6 +231,6 @@ fn contacts_of_several_sources_are_read_together_and_changed_where_they_are() ->
     let names: Vec<String> = b.contacts().into_iter().map(|c| c.name).collect();
     assert_eq!(names, ["Cy"]);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

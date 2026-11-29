@@ -167,7 +167,7 @@ mod tests {
     /// earlier way (one preference) is moved over.
     #[test]
     fn queued_changes_are_kept_and_sent_in_order() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-offline-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-offline-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let a = Account::new(Provider::Imap);
         let mails = crate::manage::model::demo_mail();
@@ -195,7 +195,7 @@ mod tests {
         b.replay_queue(&a, |_, _| Ok(()))?;
         assert_eq!(b.queued_messages(&a.id), 0);
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

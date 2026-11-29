@@ -233,12 +233,22 @@ impl AssetSource for Assets {
         if let Some(shape) = shape {
             return Ok(Some(Cow::Owned(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'>{shape}</svg>").into_bytes())));
         }
-        gpui_component_assets::Assets.load(path)
+        #[cfg(not(target_family = "wasm"))]
+        return gpui_component_assets::Assets.load(path);
+        #[cfg(target_family = "wasm")]
+        return Ok(web_icon(path).map(Cow::Borrowed));
     }
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
-        gpui_component_assets::Assets.list(path)
+        #[cfg(not(target_family = "wasm"))]
+        return gpui_component_assets::Assets.list(path);
+        #[cfg(target_family = "wasm")]
+        return Ok(Vec::new());
     }
 }
+
+// The icons, built in for the browser (see build.rs).
+#[cfg(target_family = "wasm")]
+include!(concat!(env!("OUT_DIR"), "/web_icons.rs"));
 
 /// Full-color marks drawn with `img`: the Picacho and Pinal logos and tiles for
 /// each mail service in the provider list.

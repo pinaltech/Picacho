@@ -653,7 +653,7 @@ impl Sorter {
 /// for it): one core is left free (a phone has few), and more than eight
 /// gain little.
 fn look_threads() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).clamp(1, 8))
+    crate::sys::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).clamp(1, 8))
 }
 
 /// `look` of each of `items`, in order: on several threads when there are
@@ -667,7 +667,7 @@ fn in_parts<T: Sync, R: Send>(items: &[T], look: impl Fn(&T) -> R + Sync) -> Vec
     }
     let size = items.len().div_ceil(threads).max(PART);
     let look = &look;
-    std::thread::scope(|scope| {
+    crate::sys::thread::scope(|scope| {
         let parts: Vec<_> = items
             .chunks(size)
             .map(|part| scope.spawn(move || part.iter().map(look).collect::<Vec<R>>()))
@@ -702,12 +702,12 @@ pub fn look_closely(messages: &[Mail], ai: Option<&Ai>) -> Vec<(String, u64, Con
     // quarter of the cores at most, each at a lower priority. On every
     // core, the window waited on them (and on the allocator they kept
     // busy) for seconds at launch.
-    let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 4));
+    let threads = crate::sys::thread::available_parallelism().map_or(1, |n| (n.get() / 4).clamp(1, 4));
     if messages.len() < 2 * PART {
         return look(messages);
     }
     let size = messages.len().div_ceil(threads).max(PART);
-    std::thread::scope(|scope| {
+    crate::sys::thread::scope(|scope| {
         let parts: Vec<_> = messages
             .chunks(size)
             .map(|part| {
@@ -2159,7 +2159,7 @@ mod tests {
         let known = Known::default();
         // How long sorting a message takes in one round of all the samples.
         let round = |sort: &dyn Fn(&Mail) -> Category| {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             for _ in 0..40 {
                 for m in &samples {
                     std::hint::black_box(sort(m));
@@ -2237,7 +2237,7 @@ mod tests {
     /// will do, so turning it off doesn't have everything looked at again.
     #[test]
     fn whole_looks_are_kept_and_good_without_the_model() {
-        let path = std::env::temp_dir().join(format!("picacho-looks-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-looks-{}", uuid::Uuid::new_v4()));
         let store = crate::manage::store::Store::open(&path).unwrap();
         let mut receipt = mail("no-reply@store.example", "Your receipt from Example Store.", "");
         receipt.id = "r1".into();
@@ -2261,7 +2261,7 @@ mod tests {
         fresh.id = "new".into();
         assert_eq!(sorter.tab_known(&fresh), Category::Primary);
         assert!(sorter.wants_close_look(&fresh));
-        let _ = std::fs::remove_dir_all(&path);
+        let _ = crate::sys::fs::remove_dir_all(&path);
     }
 
     /// A long list is looked at quickly on several threads, as a short one

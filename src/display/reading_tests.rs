@@ -243,7 +243,7 @@ fn reader_buttons_work_after_opening_an_html_email_and_visiting_settings(
     cx.run_until_parked();
     let settle = |cx: &mut VisualTestContext| {
         for _ in 0..15 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(20));
             frame(cx);
             cx.run_until_parked();
         }
@@ -349,7 +349,7 @@ fn copy_link_address_puts_the_link_on_the_clipboard(cx: &mut TestAppContext) {
     });
     let settle = |cx: &mut VisualTestContext| {
         for _ in 0..15 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(20));
             frame(cx);
             cx.run_until_parked();
         }
@@ -660,7 +660,7 @@ fn a_long_press_selects_a_word_in_an_email_and_offers_to_copy_it(cx: &mut TestAp
         for _ in 0..40 {
             frame(cx);
             cx.run_until_parked();
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(10));
         }
     };
     settle(cx);
@@ -717,7 +717,7 @@ fn the_emails_menu_zooms_its_text(cx: &mut TestAppContext) {
     });
     let settle = |cx: &mut VisualTestContext| {
         for _ in 0..15 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(20));
             frame(cx);
             cx.run_until_parked();
         }

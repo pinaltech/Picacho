@@ -6,9 +6,10 @@ use super::{
 };
 use crate::manage::model::*;
 use anyhow::{Context, Result, bail, ensure};
+use web_time::Instant;
 use std::{
     net::{TcpStream, ToSocketAddrs},
-    time::{Duration, Instant},
+    time::Duration,
 };
 pub(crate) type ImapSession = imap::Session<ImapStream>;
 pub(crate) fn tcp(host: &str, port: u16) -> Result<Wire> {
@@ -2562,11 +2563,11 @@ mod scram_tests {
         OkOnly,
     }
     /// A loopback IMAP server speaking SCRAM-SHA-256 as `server` does.
-    fn imap_server(mut server: ScramServer, sasl_ir: bool, ending: Ending) -> (u16, Vec<u8>, std::thread::JoinHandle<Vec<String>>) {
+    fn imap_server(mut server: ScramServer, sasl_ir: bool, ending: Ending) -> (u16, Vec<u8>, crate::sys::thread::JoinHandle<Vec<String>>) {
         let (cert, acceptor) = crate::manage::backend::protocol_tests_tls().unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let handle = std::thread::spawn(move || {
+        let handle = crate::sys::thread::spawn(move || {
             let mut seen = Vec::new();
             let (socket, _) = listener.accept().unwrap();
             socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();

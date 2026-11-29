@@ -562,7 +562,7 @@ impl MailApp {
             self.open_listed = Some((
                 self.load_generation,
                 id,
-                std::time::Instant::now() + SELECTED_WAIT,
+                web_time::Instant::now() + SELECTED_WAIT,
             ));
             // The sample mailbox is listed already.
             self.apply_pending_listed(cx);

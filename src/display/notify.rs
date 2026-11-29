@@ -153,7 +153,7 @@ fn in_background(target: Target, action: &str) {
     };
     let backend = b.backend.clone();
     drop(background);
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         if let Err(e) = act(&backend, &target, change) {
             eprintln!("Picacho: a notification's button couldn't act: {e:#}");
         }
@@ -581,7 +581,7 @@ fn show_with(
     #[cfg(target_os = "android")]
     {
         let _ = buttons;
-        std::thread::spawn(move || {
+        crate::sys::thread::spawn(move || {
             crate::android::notify(&key, &title, &body, &account, &target, &actions)
         });
     }
@@ -596,8 +596,14 @@ fn show_with(
         };
         crate::ios::notify(&key, &title, &account, &body, &target, category);
     }
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    std::thread::spawn(move || {
+    // The browser's notifications, when the page was allowed to show them.
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = (key, account, target, buttons);
+        crate::web::notify(&title, &body);
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
+    crate::sys::thread::spawn(move || {
         let _ = key;
         // Each notification waiting for a click holds this thread (and, on
         // Linux, a D-Bus connection) until it is clicked or dismissed, which

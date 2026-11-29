@@ -13,6 +13,8 @@
 //! offline reading work the same.
 use super::*;
 use crate::sync::proton::{self, Session};
+#[cfg(target_family = "wasm")]
+use crate::sync::proton::bridge as protected_email_bridge;
 use protected_email_bridge::api::types::{MessageMetadata, label_id};
 
 /// What a Proton sign-in needs next, or the account it added.
@@ -1045,7 +1047,7 @@ impl Backend {
         a: &Account,
         file: impl Fn(&[u8]) -> Result<()>,
     ) -> Result<usize> {
-        let Ok(entries) = std::fs::read_dir(self.sent_queue(&a.id)) else {
+        let Ok(entries) = crate::sys::fs::read_dir(self.sent_queue(&a.id)) else {
             return Ok(0);
         };
         let mut files: Vec<std::path::PathBuf> = entries
@@ -1056,19 +1058,19 @@ impl Backend {
         files.sort();
         let mut filed = 0;
         for path in files {
-            let stale = std::fs::metadata(&path)
+            let stale = crate::sys::fs::metadata(&path)
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| t.elapsed().ok())
                 .is_some_and(|age| age > std::time::Duration::from_secs(14 * 86_400));
-            let raw = std::fs::read(&path)?;
+            let raw = crate::sys::fs::read(&path)?;
             match file(&raw) {
                 Ok(()) => {
-                    let _ = std::fs::remove_file(&path);
+                    let _ = crate::sys::fs::remove_file(&path);
                     filed += 1;
                 }
                 Err(e) if stale || !crate::sync::retry::later(&e) => {
-                    let _ = std::fs::remove_file(&path);
+                    let _ = crate::sys::fs::remove_file(&path);
                 }
                 Err(e) => return Err(e),
             }
@@ -1125,7 +1127,7 @@ impl Backend {
                 }
                 if d.uploaded == d.fingerprint() {
                     self.store.delete_draft(&d.id)?;
-                    let _ = std::fs::remove_dir_all(self.draft_files(&d.id));
+                    let _ = crate::sys::fs::remove_dir_all(self.draft_files(&d.id));
                     d.id.clear();
                     changed += 1;
                 } else {

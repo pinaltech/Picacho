@@ -156,7 +156,7 @@ impl Backend {
         if let Some(old) = logos.remove(domain)
             && !matches!(&fresh, Ok(l) if l.file == old.file)
         {
-            let _ = std::fs::remove_file(folder.join(&old.file));
+            let _ = crate::sys::fs::remove_file(folder.join(&old.file));
         }
         let verdict = match fresh {
             Ok(logo) => {
@@ -190,9 +190,9 @@ impl Backend {
         }
         let png = bimi::rasterize(&mark.svg).map_err(invalid)?;
         let folder = self.brand_folder();
-        std::fs::create_dir_all(&folder).map_err(|e| invalid(e.into()))?;
+        crate::sys::fs::create_dir_all(&folder).map_err(|e| invalid(e.into()))?;
         let file = format!("{}.png", uuid::Uuid::new_v4().simple());
-        std::fs::write(folder.join(&file), png).map_err(|e| invalid(e.into()))?;
+        crate::sys::fs::write(folder.join(&file), png).map_err(|e| invalid(e.into()))?;
         Ok(Logo {
             file,
             kind: mark.kind,
@@ -219,14 +219,14 @@ mod tests {
         pub struct Dir(pub std::path::PathBuf);
         impl Dir {
             pub fn new() -> Self {
-                let p = std::env::temp_dir().join(format!("picacho-bimi-{}", uuid::Uuid::new_v4().simple()));
-                std::fs::create_dir_all(&p).unwrap();
+                let p = crate::sys::temp_dir().join(format!("picacho-bimi-{}", uuid::Uuid::new_v4().simple()));
+                crate::sys::fs::create_dir_all(&p).unwrap();
                 Self(p)
             }
         }
         impl Drop for Dir {
             fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
+                let _ = crate::sys::fs::remove_dir_all(&self.0);
             }
         }
     }
@@ -235,8 +235,8 @@ mod tests {
     fn logos_show_only_for_messages_that_passed_dmarc_for_their_domain() {
         let (_dir, b) = backend();
         // A logo kept for the domain, checked just now.
-        std::fs::create_dir_all(b.brand_folder()).unwrap();
-        std::fs::write(b.brand_folder().join("logo.png"), b"\x89PNG").unwrap();
+        crate::sys::fs::create_dir_all(b.brand_folder()).unwrap();
+        crate::sys::fs::write(b.brand_folder().join("logo.png"), b"\x89PNG").unwrap();
         let logo = Logo { file: "logo.png".into(), kind: MarkKind::Verified, holder: "Shop".into(), until: now() + 3600, checked: now() };
         b.store
             .set_preference(LOGOS, &serde_json::to_string(&HashMap::from([("shop.example".to_owned(), logo.clone())])).unwrap())
@@ -267,8 +267,8 @@ mod tests {
     #[test]
     fn expired_logos_are_not_shown() {
         let (_dir, b) = backend();
-        std::fs::create_dir_all(b.brand_folder()).unwrap();
-        std::fs::write(b.brand_folder().join("old.png"), b"\x89PNG").unwrap();
+        crate::sys::fs::create_dir_all(b.brand_folder()).unwrap();
+        crate::sys::fs::write(b.brand_folder().join("old.png"), b"\x89PNG").unwrap();
         let logo = Logo { file: "old.png".into(), kind: MarkKind::Common, holder: "Old".into(), until: now() - 1, checked: now() };
         b.store
             .set_preference(LOGOS, &serde_json::to_string(&HashMap::from([("old.example".to_owned(), logo)])).unwrap())

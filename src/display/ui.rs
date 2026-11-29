@@ -81,7 +81,7 @@ mod when_tests;
 mod categories_tests;
 #[path = "message_window.rs"]
 mod message_window;
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 #[path = "widget_window.rs"]
 mod widget_window;
 /// The phone and tablet presentation of this same app state: touch-first
@@ -168,7 +168,7 @@ mod views;
 #[path = "window.rs"]
 mod window;
 /// The desktop app's life beyond its windows: background and tray.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 #[path = "shell.rs"]
 mod shell;
 use super::html::{HtmlContextMenu, HtmlLink, HtmlReveal, HtmlView};
@@ -703,7 +703,7 @@ struct PopupMenu {
     key: u64,
     /// When the menu opened. A trackpad's two-finger click also sends small
     /// scroll events; those must not close the menu it just opened.
-    opened: std::time::Instant,
+    opened: web_time::Instant,
     /// The window it opened in, when not the main window (popped-out
     /// Settings draws its own menus).
     window: Option<WindowId>,
@@ -1475,7 +1475,7 @@ pub struct MailApp {
     sidebar_anim: u64,
     /// The sidebar's width when its current animation started.
     sidebar_from: f32,
-    sidebar_since: Option<std::time::Instant>,
+    sidebar_since: Option<web_time::Instant>,
     /// The width the sidebar was last laid out at.
     sidebar_shown: Cell<f32>,
     /// The expanded sidebar's width, which the person can drag.
@@ -1490,7 +1490,7 @@ pub struct MailApp {
     reader_collapsed: bool,
     reader_anim: u64,
     reader_from: f32,
-    reader_since: Option<std::time::Instant>,
+    reader_since: Option<web_time::Instant>,
     reader_shown: Cell<f32>,
     /// Where the collapsed reader's preview was last laid out.
     preview_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -1542,7 +1542,7 @@ pub struct MailApp {
     /// `open:<id>`, a message a `mid:` link named.
     pending_link: Option<String>,
     /// The compact Desktop Widget window, when open (desktop only).
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
     widget_window: Option<AnyWindowHandle>,
     modal: Option<Modal>,
     dark: bool,
@@ -1551,7 +1551,7 @@ pub struct MailApp {
     page: Page,
     /// Whether the window is frontmost; new mail is announced only when not.
     active: bool,
-    last_check: HashMap<String, std::time::Instant>,
+    last_check: HashMap<String, web_time::Instant>,
     account_issues: HashMap<String, HashMap<IssueSource, AccountIssue>>,
     /// Warnings dismissed in Settings, by account and source, with what
     /// they said: the same failure again stays hidden until that check
@@ -1598,6 +1598,9 @@ pub struct MailApp {
     sign_in_retry: bool,
     /// How far the running sign-in has come, followed from the backend.
     sign_in_step: SignInStep,
+    /// Pinal's confirmation code for the zero-access keys of the sign-in
+    /// waiting in the browser (`Backend::sign_in_code`), or "".
+    sign_in_code: String,
     /// Whether this build offers Proton without Bridge (Direct): it needs
     /// Proton's app token or version. Without it, Proton Mail is Bridge.
     proton_direct: bool,
@@ -1746,15 +1749,15 @@ pub struct MailApp {
     /// When the open message and its details appeared. Their entrance
     /// animations run only just after, never again when the reader is
     /// rebuilt (as at the end of a pane animation).
-    open_at: Option<std::time::Instant>,
-    details_at: Option<std::time::Instant>,
+    open_at: Option<web_time::Instant>,
+    details_at: Option<web_time::Instant>,
     /// A place in the message to show once the reader opens, as a fraction
     /// of its height (from the collapsed reader's preview).
     reveal: Option<f32>,
     /// Frames `reveal` has waited, laid out, for the message to scroll.
     reveal_waited: u16,
     switch_anim: u64,
-    switch_at: Option<std::time::Instant>,
+    switch_at: Option<web_time::Instant>,
     /// Whether the open message's details are expanded, and what was read
     /// from its original source.
     details_open: bool,
@@ -1784,7 +1787,7 @@ pub struct MailApp {
     scheduled_sending: HashSet<String>,
     /// Scheduled drafts that couldn't reach their server, and when to try
     /// them again.
-    scheduled_retry: HashMap<String, std::time::Instant>,
+    scheduled_retry: HashMap<String, web_time::Instant>,
     /// A mail merge being sent (kept in the database too), and the
     /// composer it came from while that's open.
     merge_queue: Option<crate::manage::authoring::merge::Queue>,
@@ -1798,7 +1801,7 @@ pub struct MailApp {
     follow_ups: HashMap<String, Vec<crate::manage::backend::FollowUp>>,
     /// Each account's mail as last looked through for those replies
     /// (`Backend::list_revision`), and when.
-    follow_up_replies: HashMap<String, ((u64, u64), std::time::Instant)>,
+    follow_up_replies: HashMap<String, ((u64, u64), web_time::Instant)>,
     /// Replies and reminders are being looked at now.
     follow_ups_checking: bool,
     /// The list shows Waiting For: the open Sent's mail waited on.
@@ -1806,7 +1809,7 @@ pub struct MailApp {
     /// Accounts whose snoozed messages are being brought back now.
     waking: HashSet<String>,
     /// When snoozed messages were last shared with other computers.
-    snooze_shared: Option<std::time::Instant>,
+    snooze_shared: Option<web_time::Instant>,
     /// A search of the whole mailbox on the server.
     server_search: Option<later::ServerSearch>,
     /// Server-side filters by account, as loaded in Settings.
@@ -1882,7 +1885,7 @@ pub struct MailApp {
     /// here when the server reports a change.
     pushed: futures::channel::mpsc::UnboundedSender<(String, Mailbox)>,
     /// When each account's drafts were last synced.
-    draft_synced: HashMap<String, std::time::Instant>,
+    draft_synced: HashMap<String, web_time::Instant>,
     /// The name in the new label dialog.
     label_input: Entity<InputState>,
     /// The server folder being named in the sidebar: (account, edit).
@@ -2244,7 +2247,7 @@ pub struct MailApp {
     /// A new alias form asked for by a composer whose subscription had no window.
     pending_new_alias: Option<(String, String)>,
     /// When each service's aliases were last fetched.
-    fwd_refreshed: HashMap<String, std::time::Instant>,
+    fwd_refreshed: HashMap<String, web_time::Instant>,
     /// The alias ("service:alias") whose reverse aliases are shown, and
     /// each alias's as last fetched (or why they could not be), ready to
     /// list. The panel's search and new-contact fields.
@@ -2266,7 +2269,7 @@ pub struct MailApp {
     /// A tapped notification's message, opened once the mailbox listing
     /// with this `load_generation` has it (see `open_notified`): it may
     /// only just have arrived, not yet synced. Until the `Instant`.
-    open_listed: Option<(u64, String, std::time::Instant)>,
+    open_listed: Option<(u64, String, web_time::Instant)>,
     /// The window's tabs: mailboxes and searches kept open (`tabs.rs`).
     tabs: tabs::Tabs,
 }
@@ -3110,7 +3113,7 @@ impl MailApp {
             menu_focus: cx.focus_handle(),
             menu_focus_pending: false,
             pending_link: None,
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
             widget_window: None,
             modal: None,
             dark,
@@ -3145,6 +3148,7 @@ impl MailApp {
             connecting: false,
             sign_in_retry: false,
             sign_in_step: SignInStep::Browser,
+            sign_in_code: String::new(),
             proton_direct: crate::sync::proton::available(),
             proton_stage: None,
             key_method: None,
@@ -3582,7 +3586,7 @@ impl MailApp {
     /// checks instead. The view is normally dropped with its window; should
     /// anything keep it, it must not check (and announce) alongside the
     /// monitor.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
     fn retire(&mut self) {
         self.retired = true;
     }
@@ -3595,9 +3599,9 @@ impl MailApp {
             self.notice(t!("ui-wait-for-the-current-message-to"), true, cx);
         } else {
             self.persist_draft(cx);
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
             self.begin_closing(Closing::Quit, None, cx);
-            #[cfg(any(target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
             cx.quit();
         }
     }
@@ -3605,7 +3609,7 @@ impl MailApp {
     /// True to close it at once: other windows stay open (a message,
     /// Settings), so Picacho isn't closing. Otherwise the closing cover is
     /// shown and the window goes once it has been seen (`begin_closing`).
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
     fn ask_to_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.closing.is_some() {
             return false;
@@ -3637,7 +3641,7 @@ impl MailApp {
     /// used to happen after the window had gone, and finally removes
     /// `window` (the shell then quits, or hands over to the background
     /// process) or, without one, quits.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
     fn begin_closing(
         &mut self,
         kind: Closing,
@@ -3653,7 +3657,7 @@ impl MailApp {
         cx.notify();
         let store = self.backend.store.clone();
         cx.spawn(async move |_, cx| {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             // Drawn first: tidying holds the cache, which drawing may read.
             cx.background_executor()
                 .timer(CLOSING_FADE + Duration::from_millis(40))
@@ -3846,7 +3850,7 @@ impl MailApp {
         crate::manage::widgets::publish_soon(self.backend.store.clone());
         // What was worded once: the app's menus, the tray's.
         cx.set_menus(menus());
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
         super::tray::relabel();
         // iOS's notification buttons, and the text fields' placeholders.
         #[cfg(target_os = "ios")]
@@ -3930,7 +3934,7 @@ impl MailApp {
             .store
             .set_preference_soon(STARTUP_PREFERENCE, if on { "true" } else { "false" });
         cx.notify();
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
         {
             let dir = self.backend.store.path.clone();
             cx.spawn(async move |this, cx| {
@@ -3966,7 +3970,7 @@ impl MailApp {
         self.backend
             .store
             .set_preference_soon(TRAY_PREFERENCE, if on { "true" } else { "false" });
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
         cx.defer(shell::update_tray);
         cx.notify();
     }
@@ -4275,7 +4279,7 @@ impl MailApp {
     /// Each account and mailbox has its own in-flight request. UI work and
     /// another account's slow server never suppress a due inbox check.
     fn check_due(&mut self, cx: &mut Context<Self>) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         for a in self.accounts.clone() {
             let every = Duration::from_secs(u64::from(a.sync.refresh_minutes) * 60);
             if a.sync.refresh_minutes == 0
@@ -4523,7 +4527,7 @@ impl MailApp {
             position,
             entries,
             key: self.menu_anim,
-            opened: std::time::Instant::now(),
+            opened: web_time::Instant::now(),
             window: None,
         });
         // Keyboard and screen reader users land in the menu; Tab moves
@@ -5552,7 +5556,7 @@ impl MailApp {
         let inbox = mailbox == Mailbox::Standard(Folder::Inbox);
         if inbox {
             self.last_check
-                .insert(id.clone(), std::time::Instant::now());
+                .insert(id.clone(), web_time::Instant::now());
         }
         let visible = self.shows(&id) && self.mailbox() == mailbox;
         if visible {
@@ -5980,7 +5984,7 @@ impl MailApp {
                     self.selected = None;
                     self.read_generation += 1;
                 }
-                let until = std::time::Instant::now() + NOTIFIED_WAIT;
+                let until = web_time::Instant::now() + NOTIFIED_WAIT;
                 self.open_listed = Some((self.load_generation, message.clone(), until));
                 if open {
                     self.refresh(cx);
@@ -6038,7 +6042,7 @@ impl MailApp {
             .is_some_and(|(generation, message, until)| {
                 *generation == self.load_generation
                     && message == asked
-                    && std::time::Instant::now() <= *until
+                    && web_time::Instant::now() <= *until
             });
         if !waited || self.selected.is_some() {
             return;
@@ -6049,7 +6053,7 @@ impl MailApp {
         if !listed && !belongs {
             // Filed elsewhere (a filter, a rule): its own mailbox opens,
             // and it opens once listed there.
-            let until = std::time::Instant::now() + NOTIFIED_WAIT;
+            let until = web_time::Instant::now() + NOTIFIED_WAIT;
             self.open_mailbox(Some(found.account.clone()), found.mailbox(), w, cx);
             self.open_listed = Some((self.load_generation, found.id, until));
             return;
@@ -6098,7 +6102,7 @@ impl MailApp {
         if generation != self.load_generation
             || self.selected.is_some()
             || self.subs_open
-            || std::time::Instant::now() > until
+            || web_time::Instant::now() > until
         {
             return;
         }
@@ -6143,7 +6147,7 @@ impl MailApp {
         self.quotes_open = false;
         self.thread_open = false;
         self.open_anim += 1;
-        self.open_at = Some(std::time::Instant::now());
+        self.open_at = Some(web_time::Instant::now());
         self.reveal = None;
         self.anim += 1;
         self.read_generation += 1;
@@ -7486,6 +7490,11 @@ impl MailApp {
                         this.sign_in_step = step;
                         cx.notify();
                     }
+                    let code = this.backend.sign_in_code();
+                    if code != this.sign_in_code {
+                        this.sign_in_code = code;
+                        cx.notify();
+                    }
                     if this.key_method.is_some() {
                         let prompt = this.backend.proton_prompt();
                         if prompt != this.key_prompt {
@@ -7791,7 +7800,7 @@ impl MailApp {
         let picker = cx.prompt_for_new_path(&start, Some(&name));
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(path))) = picker.await {
-                let result = std::fs::write(&path, &original.raw);
+                let result = crate::sys::fs::write(&path, &original.raw);
                 let _ = this.update(cx, |this, cx| match result {
                     Ok(()) => this.notice(t!("ui-raw-message-saved"), false, cx),
                     Err(e) => this.notice(format!("{e:#}"), true, cx),
@@ -8915,7 +8924,7 @@ impl MailApp {
                 self.details_open = !self.details_open;
                 if self.details_open {
                     self.details_anim += 1;
-                    self.details_at = Some(std::time::Instant::now());
+                    self.details_at = Some(web_time::Instant::now());
                     self.load_details(cx);
                 }
             }
@@ -9063,7 +9072,7 @@ impl MailApp {
                 if let Some(m) = self.selected_mail() {
                     if matches!(action, Action::ToggleRemote) {
                         self.switch_anim += 1;
-                        self.switch_at = Some(std::time::Instant::now());
+                        self.switch_at = Some(web_time::Instant::now());
                     }
                     let mut options = self.reading_options(&m);
                     match action {
@@ -9922,18 +9931,19 @@ impl MailApp {
             // Room for the macOS window buttons; on Linux the window controls
             // are appended by `client_titlebar`.
             .pl(px(if cfg!(target_os = "macos") { 80. } else { 12. }))
-            .pr_3()
+            // In a web page, room for the site's own controls (its account card).
+            .pr(px(12. + topbar_inset()))
             .border_b_1()
             .border_color(rgb(c.border))
             .gap_1()
             .on_click(window::on_titlebar_double_click)
-            .child(img("brand/picacho.svg").w(px(20.)).h(px(17.)))
+            .child(img(brand().0).w(px(20.)).h(px(17.)))
             .child(
                 div()
                     .ml_1()
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("Picacho"),
+                    .child(brand().1),
             )
             .child(self.tab_strip(cx))
             .child(small(self.button(
@@ -9974,11 +9984,11 @@ impl MailApp {
         cx: &mut Context<Self>,
     ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         cx.listener(|this, _: &ClickEvent, w, cx| {
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
             if this.ask_to_close(w, cx) {
                 w.remove_window();
             }
-            #[cfg(any(target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
             if this.sending {
                 this.notice(t!("ui-wait-for-the-current-message-to"), true, cx);
             } else {
@@ -11839,7 +11849,7 @@ impl MailApp {
                 )
                 .when(
                     matches!(self.provider, Provider::Imap | Provider::Pop3 | Provider::Ews)
-                        && !cfg!(any(target_os = "android", target_os = "ios")),
+                        && !cfg!(any(target_os = "android", target_os = "ios", target_family = "wasm")),
                     |d| {
                         d.child(self.switch_setting(
                             t!("ui-sign-in-with-kerberos"),
@@ -11885,7 +11895,7 @@ impl MailApp {
                     d.child(self.field(t!("ui-sign-in-service-issuer-url"), SSO_ISSUER))
                         .child(self.field(t!("ui-client-id-if-your-administrator-gave"), SSO_CLIENT))
                 });
-            if !cfg!(any(target_os = "android", target_os = "ios")) {
+            if !cfg!(any(target_os = "android", target_os = "ios", target_family = "wasm")) {
                 content = content.child(self.switch_setting(
                     t!("ui-sign-in-with-kerberos"),
                     t!("ui-for-organizations-whose-mail-servers-use"),
@@ -12227,7 +12237,33 @@ impl MailApp {
                         .text_color(rgb(c.muted))
                         .child(spinner(16., c.accent))
                         .child(self.sign_in_step.label()),
-                )
+                );
+                // Pinal shows the same code beside the zero-access keys it
+                // hands over: matching, they go to this sign-in.
+                if self.sign_in_step == SignInStep::Browser && !self.sign_in_code.is_empty() {
+                    card = card.child(
+                        div()
+                            .id("pinal-key-code")
+                            .debug_selector(|| "pinal-key-code".into())
+                            .w_full()
+                            .max_w(px(400.))
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(c.muted))
+                            .text_center()
+                            .child(t!("ui-pinal-key-code-shown"))
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(c.text))
+                                    .child(self.sign_in_code.clone()),
+                            ),
+                    );
+                }
             }
             _ => {}
         }
@@ -13335,7 +13371,7 @@ impl MailApp {
             .bg(rgb(c.bg))
             .map(|d| window::window_frame(d, c, window))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             // None while closing: the window is going.
             .map(|d| if self.closing.is_none() { self.app_actions(d, cx) } else { d })
@@ -13372,11 +13408,11 @@ impl MailApp {
                     this.close(w, cx);
                     return;
                 }
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
                 if this.ask_to_close(w, cx) {
                     w.remove_window();
                 }
-                #[cfg(any(target_os = "android", target_os = "ios"))]
+                #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
                 if !this.sending {
                     this.persist_draft(cx);
                     w.remove_window();
@@ -13563,9 +13599,9 @@ impl MailApp {
                 this.handle(Action::Lock(applock::LockAction::LockNow), w, cx)
             }))
             .on_action(cx.listener(|this, _: &ShowWidget, w, cx| {
-                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
                 this.open_widget_window(w, cx);
-                #[cfg(any(target_os = "android", target_os = "ios"))]
+                #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
                 let _ = (this, w, cx);
             }))
             .on_action(cx.listener(|this, _: &ZoomIn, _, cx| this.step_text_zoom(1, cx)))
@@ -13873,7 +13909,7 @@ thread_local! {
     /// Motion is reduced (Settings → General, or the system): spinners
     /// stand still.
     static STILL: Cell<bool> = const { Cell::new(false) };
-    static SPIN_EPOCH: std::time::Instant = std::time::Instant::now();
+    static SPIN_EPOCH: web_time::Instant = web_time::Instant::now();
 }
 /// What the search's code mail and package updates were worked out for
 /// (`MailApp::load_mail_kinds`).
@@ -13912,7 +13948,7 @@ const UNDO_SHOWN: Duration = Duration::from_secs(8);
 const CLOSING_BREATH: Duration = Duration::from_millis(1400);
 /// The least time the closing cover shows, so it's seen rather than a
 /// flicker when there's nothing to wait for.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 const CLOSING_SHOWN: Duration = Duration::from_millis(450);
 /// What the closing cover says (see `MailApp::begin_closing`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13931,14 +13967,14 @@ const SPIN_STEPS: u128 = 14;
 /// one core, on each keystroke); eight cores do it in about 2.
 fn matching_rows(messages: &[Mail], parallel: bool, keep: impl Fn(&Mail) -> bool + Sync) -> Vec<usize> {
     const PART: usize = 4096;
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    let threads = crate::sys::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     if !parallel || threads < 2 || messages.len() < 2 * PART {
         return (0..messages.len()).filter(|&i| keep(&messages[i])).collect();
     }
     let size = messages.len().div_ceil(threads).max(PART);
     let serial = || (0..messages.len()).filter(|&i| keep(&messages[i])).collect();
     let keep = &keep;
-    let found: Option<Vec<usize>> = std::thread::scope(|scope| {
+    let found: Option<Vec<usize>> = crate::sys::thread::scope(|scope| {
         let parts: Vec<_> = messages
             .chunks(size)
             .enumerate()
@@ -14138,7 +14174,7 @@ fn menu_width(entries: &[Entry], window: &Window) -> f32 {
     // padding (8 each side), its icon and gap (16 + 8), and the space after
     // the label (16); a pixel more so rounding never cuts a label short.
     const CHROME: f32 = 2. * (1. + 4. + 8.) + 16. + 8. + 16. + 1.;
-    let font = font(".SystemUIFont");
+    let font = font(crate::display::UI_FONT);
     let widest = entries
         .iter()
         .filter_map(|e| match e {
@@ -14433,7 +14469,7 @@ pub fn new_backend(store: Arc<Store>) -> Arc<Backend> {
             // notification is tapped, which then opens it rather than
             // waiting for the next check.
             let (backend, account, id) = (fetching.clone(), a.clone(), message.to_owned());
-            let _ = std::thread::Builder::new()
+            let _ = crate::sys::thread::Builder::new()
                 .name("proton-pushed-mail".into())
                 .spawn(move || {
                     let Some(backend) = backend.upgrade() else {
@@ -14490,7 +14526,7 @@ pub fn new_backend(store: Arc<Store>) -> Arc<Backend> {
 
 /// Runs the app on this system's own GPUI platform. `instance` answers
 /// later launches of Picacho (see `instance`).
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 pub fn run(store: Arc<Store>, instance: Option<super::instance::Listener>) {
     // Closing the last window may leave Picacho running in the background;
     // the shell decides, and quits when it doesn't.
@@ -14501,7 +14537,7 @@ pub fn run(store: Arc<Store>, instance: Option<super::instance::Listener>) {
 
 /// Runs the recovery window (`recovery`) when the store in `path` couldn't
 /// be opened, with `error`; once it opens, Picacho starts as `run` does.
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 pub fn run_recovery(
     path: std::path::PathBuf,
     error: anyhow::Error,
@@ -14533,7 +14569,7 @@ pub fn run_recovery(
 /// app delegate) with `backend`. On iOS this returns once the window is set
 /// up to open; the host app's delegate then opens it
 /// (`gpui_ios_did_finish_launching`).
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 pub fn run_on(app: Application, backend: Arc<Backend>) {
     start(app, move |cx| open_app_window(backend, cx));
 }
@@ -14541,7 +14577,7 @@ pub fn run_on(app: Application, backend: Arc<Backend>) {
 /// Runs the recovery window (`recovery`) on a phone's platform when its
 /// store couldn't be opened, with `error`. `open` tries again, and on
 /// success gives the backend Picacho then opens with.
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 pub fn run_recovery_on(
     app: Application,
     path: std::path::PathBuf,
@@ -14560,9 +14596,12 @@ pub fn run_recovery_on(
 }
 
 /// Opens a phone's mail window; the app ends with it.
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 fn open_app_window(backend: Arc<Backend>, cx: &mut App) {
     open_main_window(backend, cx).expect("Could not open the mail window");
+    // The page takes its loading screen away.
+    #[cfg(target_family = "wasm")]
+    crate::web::page::ready();
     cx.on_window_closed(|cx, _| {
         if cx.windows().is_empty() {
             cx.quit();
@@ -14588,6 +14627,9 @@ fn start(app: Application, open: impl FnOnce(&mut App) + 'static) {
     super::windows::register_default_app_if_unclaimed();
     let launch = move |cx: &mut gpui::App| {
         gpui_component::init(cx);
+        // The browser's fonts and storage (`web::page`).
+        #[cfg(target_family = "wasm")]
+        crate::web::page::init(cx);
         prompt::install(cx);
         shortcuts::save_base(cx);
         #[cfg(target_os = "linux")]
@@ -14600,7 +14642,7 @@ fn start(app: Application, open: impl FnOnce(&mut App) + 'static) {
         // way a changed shortcuts file is bound again, so the two never differ.
         shortcuts::reload(cx);
         // Phones have no shortcuts file to edit.
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
         shortcuts::watch(cx);
         open(cx);
     };
@@ -14610,6 +14652,25 @@ fn start(app: Application, open: impl FnOnce(&mut App) + 'static) {
     std::mem::forget(app.run_embedded(launch));
     #[cfg(not(target_os = "ios"))]
     app.run(launch);
+}
+
+/// The topbar's logo and name: Picacho's, or in a web page the site's
+/// (`picachoHost.brand`), such as Pinal Mail's.
+fn brand() -> (&'static str, &'static str) {
+    #[cfg(target_family = "wasm")]
+    {
+        let host = crate::web::page::host();
+        (host.brand_icon.as_str(), host.brand_name.as_str())
+    }
+    #[cfg(not(target_family = "wasm"))]
+    ("brand/picacho.svg", "Picacho")
+}
+/// Room kept at the topbar's trailing end for a web page's own controls.
+fn topbar_inset() -> f32 {
+    #[cfg(target_family = "wasm")]
+    return crate::web::page::topbar_inset();
+    #[cfg(not(target_family = "wasm"))]
+    0.
 }
 
 /// The version About shows: "Beta Build" for the rolling beta (built with
@@ -14643,7 +14704,7 @@ fn open_main_window(
     let window = cx.open_window(
         WindowOptions {
             // A phone's window is the whole screen.
-            window_bounds: (!cfg!(any(target_os = "android", target_os = "ios")))
+            window_bounds: (!cfg!(any(target_os = "android", target_os = "ios", target_family = "wasm")))
                 .then_some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(360.), px(320.))),
             titlebar: Some(TitlebarOptions {
@@ -14664,13 +14725,13 @@ fn open_main_window(
             *view_slot.borrow_mut() = Some(view.downgrade());
             { let focus = view.read(cx).focus.clone(); focus.focus(window, cx); }
             let close_view = view.downgrade();
-            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
             window.on_window_should_close(cx, move |window, cx| {
                 close_view
                     .update(cx, |this, cx| this.ask_to_close(window, cx))
                     .unwrap_or(true)
             });
-            #[cfg(any(target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
             window.on_window_should_close(cx, move |_, cx| {
                 close_view
                     .update(cx, |this, cx| {
@@ -14983,13 +15044,13 @@ mod tests {
             return;
         };
         let store = Arc::new(Store::open(std::path::Path::new(&dir)).unwrap());
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let (view, cx) = open(store, cx);
         eprintln!("BENCH open+parked {:?}", t.elapsed());
         let time = |label: &str, view: &Entity<MailApp>, cx: &mut VisualTestContext, f: &dyn Fn(&mut MailApp, &mut Context<MailApp>)| {
             let mut best = Duration::MAX;
             for _ in 0..3 {
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 view.update(cx, |this, cx| f(this, cx));
                 best = best.min(t.elapsed());
             }
@@ -14997,7 +15058,7 @@ mod tests {
         };
         let n = view.read_with(cx, |this, _| (this.messages.len(), this.visible.len(), this.account.clone()));
         eprintln!("BENCH listed {n:?}");
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         frame(cx);
         eprintln!("BENCH frame {:?}", t.elapsed());
         time("apply_filter", &view, cx, &|this, cx| this.apply_filter(cx));
@@ -15030,24 +15091,24 @@ mod tests {
             drop(this.note_inbox(&a.id, &ms));
         });
         for _ in 0..3 {
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             frame(cx);
             eprintln!("BENCH frame {:?}", t.elapsed());
         }
         // Sort the inbox into categories, off and on again.
         for round in 0..2 {
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             view.update_in(cx, |this, w, cx| {
                 this.handle(Action::Categories(categories::CatAction::ToggleEnabled), w, cx)
             });
             let toggled = t.elapsed();
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             frame(cx);
             let drawn = t.elapsed();
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             cx.run_until_parked();
             let parked = t.elapsed();
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             frame(cx);
             eprintln!(
                 "BENCH toggle {round}: handle {toggled:?}, frame {drawn:?}, parked {parked:?}, frame {:?}, on {}",
@@ -15066,7 +15127,7 @@ mod tests {
         let looking = (0..2)
             .map(|_| {
                 let (wanted, ai, stop) = (wanted.clone(), ai.clone(), stop.clone());
-                std::thread::spawn(move || {
+                crate::sys::thread::spawn(move || {
                     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                         for part in wanted.chunks(4000) {
                             drop(crate::manage::categories::look_closely(part, ai.as_deref()));
@@ -15078,7 +15139,7 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
-        std::thread::sleep(Duration::from_millis(500));
+        crate::sys::thread::sleep(Duration::from_millis(500));
         time("LOOKING apply_filter", &view, cx, &|this, cx| this.apply_filter(cx));
         time("LOOKING set_messages(clone)", &view, cx, &|this, cx| {
             let ms = this.messages.clone();
@@ -15086,18 +15147,18 @@ mod tests {
         });
         time("LOOKING clone messages", &view, cx, &|this, _| drop(this.messages.clone()));
         for _ in 0..3 {
-            let t = std::time::Instant::now();
+            let t = web_time::Instant::now();
             frame(cx);
             eprintln!("BENCH LOOKING frame {:?}", t.elapsed());
         }
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         crate::manage::memory::release_unused();
         eprintln!("BENCH LOOKING malloc_trim {:?}", t.elapsed());
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         for t in looking {
             let _ = t.join();
         }
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         crate::manage::memory::release_unused();
         eprintln!("BENCH malloc_trim {:?}", t.elapsed());
     }
@@ -15120,7 +15181,7 @@ mod tests {
     /// newsletters would be in other tabs. Categories' own tests
     /// (`categories_tests.rs`) turn them on.
     pub(super) fn store() -> Arc<Store> {
-        let dir = std::env::temp_dir().join(format!("mail-ui-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("mail-ui-{}", uuid::Uuid::new_v4()));
         let store = Arc::new(Store::open(&dir).unwrap());
         let off = crate::manage::categories::Categorizing {
             enabled: false,
@@ -16410,7 +16471,7 @@ mod tests {
             if idle {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(10));
         }
         let (ids, key) = view.read_with(cx, |this, _| {
             assert!(this.visible.is_empty());
@@ -16788,7 +16849,7 @@ fn queue_write<T: Send + 'static>(
     });
     let writes = WRITES.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel::<Write>();
-        let started = std::thread::Builder::new()
+        let started = crate::sys::thread::Builder::new()
             .name("picacho-ui-writes".into())
             .spawn(move || {
                 for write in receiver {

@@ -38,8 +38,8 @@ fn mailbox() -> Arc<Store> {
 /// The date and time model, where installing puts it.
 fn install_when(store: &Store) {
     let dir = local_ai::models_dir(store);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(local_ai::test_model("tbs-v1.bin"), dir.join("tbs-v1.bin")).unwrap();
+    crate::sys::fs::create_dir_all(&dir).unwrap();
+    crate::sys::fs::copy(local_ai::test_model("tbs-v1.bin"), dir.join("tbs-v1.bin")).unwrap();
 }
 
 #[gpui::test]

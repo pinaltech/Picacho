@@ -533,7 +533,7 @@ mod tests {
     fn detected_when_downloaded_and_backfilled_for_older_mail() -> Result<()> {
         use crate::manage::model::{Account, Folder, Provider};
         use crate::manage::store::Store;
-        let path = std::env::temp_dir().join(format!("picacho-subs-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-subs-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Imap);
         let raw = b"From: News <news@example.com>\r\nList-Unsubscribe: <https://example.com/u/1>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nMessage-ID: <1@example.com>\r\nSubject: Hi\r\n\r\nBody";
@@ -552,7 +552,7 @@ mod tests {
         assert!(list[0].one_click);
         // Nothing is left to do the second time.
         assert_eq!(store.backfill_subscriptions()?, 0);
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -560,7 +560,7 @@ mod tests {
     fn cached_previews_are_cleaned_from_their_source() -> Result<()> {
         use crate::manage::model::{Account, Folder, Provider};
         use crate::manage::store::Store;
-        let path = std::env::temp_dir().join(format!("picacho-previews-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-previews-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&path)?;
         let a = Account::new(Provider::Imap);
         let raw = b"Content-Type: text/html\r\nSubject: Hi\r\n\r\n<head><!--[if mso]><xml><o:PixelsPerInch>96</o:PixelsPerInch></xml><![endif]--></head><p>Hello&nbsp;&zwnj;there</p>";
@@ -591,7 +591,7 @@ mod tests {
         store.save_messages(&[Mail { id: id.clone(), account: a.id.clone(), snippet: "Hi&#847; &zwnj;there".into(), ..Mail::default() }])?;
         assert_eq!(store.refresh_previews()?, 1);
         assert_eq!(store.message(&id)?.unwrap().snippet, "Hi there");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 }

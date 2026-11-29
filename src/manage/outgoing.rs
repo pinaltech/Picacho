@@ -40,7 +40,7 @@ pub struct Prepared {
 impl Drop for Prepared {
     fn drop(&mut self) {
         if let Some(folder) = self.folder.take() {
-            let _ = std::fs::remove_dir_all(folder);
+            let _ = crate::sys::fs::remove_dir_all(folder);
         }
     }
 }
@@ -75,7 +75,7 @@ pub fn prepare(
                 Some(f) => f.clone(),
                 None => {
                     let f = dir.join("outgoing").join(uuid::Uuid::new_v4().simple().to_string());
-                    std::fs::create_dir_all(&f)?;
+                    crate::sys::fs::create_dir_all(&f)?;
                     prepared.folder = Some(f.clone());
                     f
                 }
@@ -678,10 +678,10 @@ pub(crate) fn test_server(
     let log = seen.clone();
     let answer = std::sync::Arc::new(answer);
     let own = address.clone();
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let (log, answer, own) = (log.clone(), answer.clone(), own.clone());
-            std::thread::spawn(move || {
+            crate::sys::thread::spawn(move || {
                 let mut reader = BufReader::new(stream.try_clone().unwrap());
                 let mut stream = stream;
                 loop {
@@ -756,12 +756,12 @@ mod tests {
 
     #[test]
     fn pictures_and_large_files_are_prepared_for_sending() {
-        let dir = std::env::temp_dir().join(format!("picacho-outgoing-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-outgoing-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let photo_path = dir.join("beach.jpg");
-        std::fs::write(&photo_path, photo(3000, 2000)).unwrap();
+        crate::sys::fs::write(&photo_path, photo(3000, 2000)).unwrap();
         let big = dir.join("video.mov");
-        std::fs::write(&big, vec![7u8; 300_000]).unwrap();
+        crate::sys::fs::write(&big, vec![7u8; 300_000]).unwrap();
         let d = Draft {
             id: "x".into(),
             body: "Hi\n\n-- \nSam".into(),
@@ -796,16 +796,16 @@ mod tests {
         let prepared = prepare(&dir, &options, &encrypted, Some(1), &share).unwrap();
         assert!(prepared.shared.is_empty() && prepared.resized == 0);
         assert_eq!(prepared.draft.attachments, encrypted.attachments);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn files_are_uploaded_to_nextcloud_and_shared_as_links() {
         let (address, seen) = test_nextcloud(r#"{"ocs":{"meta":{"status":"ok"},"data":{"url":"https://cloud.test/s/Xy7"}}}"#);
-        let dir = std::env::temp_dir().join(format!("picacho-cloud-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-cloud-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("big file.zip");
-        std::fs::write(&file, vec![1u8; 4096]).unwrap();
+        crate::sys::fs::write(&file, vec![1u8; 4096]).unwrap();
         let storage = CloudStorage {
             kind: CloudKind::Nextcloud,
             url: address,
@@ -828,16 +828,16 @@ mod tests {
         let _ = cloud.share(&file, "again.zip").unwrap();
         let later = cloud.folder.borrow().clone().unwrap();
         assert_eq!(later.len(), 3);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
         // Refused: Nextcloud's reason.
         let (address, _) = test_nextcloud(r#"{"ocs":{"meta":{"status":"failure","message":"Passwords are enforced for link shares"},"data":[]}}"#);
         let cloud = Cloud::new(&CloudStorage { url: address, ..storage }, "x", native_tls::TlsConnector::new().unwrap()).unwrap();
-        let dir = std::env::temp_dir().join(format!("picacho-cloud-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.zip"), b"a").unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-cloud-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::write(dir.join("a.zip"), b"a").unwrap();
         // (200 with a failure: no link in it.)
         assert!(cloud.share(&dir.join("a.zip"), "a.zip").is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -852,10 +852,10 @@ mod tests {
             ("POST", "/drive/v3/files/file9/permissions") => ("200 OK".into(), String::new(), r#"{"id":"anyoneWithLink"}"#.into()),
             _ => ("404 Not Found".into(), String::new(), r#"{"error":{"message":"no such thing"}}"#.into()),
         });
-        let dir = std::env::temp_dir().join(format!("picacho-drive-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-drive-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("talk.mp4");
-        std::fs::write(&file, vec![3u8; 5000]).unwrap();
+        crate::sys::fs::write(&file, vec![3u8; 5000]).unwrap();
         let storage = CloudStorage { kind: CloudKind::GoogleDrive, account: "acct".into(), ..CloudStorage::default() };
         let cloud = AccountCloud::new(&storage, "token", &base, native_tls::TlsConnector::new().unwrap()).unwrap();
         assert_eq!(cloud.share(&file, "talk.mp4").unwrap(), "https://drive.google.com/file/d/file9/view");
@@ -866,7 +866,7 @@ mod tests {
         assert!(seen[4].starts_with("POST /drive/v3/files/file9/permissions"), "{seen:?}");
         // The folder is found once.
         cloud.share(&file, "again.mp4").unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -877,11 +877,11 @@ mod tests {
             ("POST", p) if p.ends_with("/createLink") => ("200 OK".into(), String::new(), r#"{"link":{"webUrl":"https://1drv.ms/u/s!abc"}}"#.into()),
             _ => ("404 Not Found".into(), String::new(), String::new()),
         });
-        let dir = std::env::temp_dir().join(format!("picacho-onedrive-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-onedrive-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("big.iso");
         let total = ONEDRIVE_PIECE + 1000;
-        std::fs::write(&file, vec![1u8; total]).unwrap();
+        crate::sys::fs::write(&file, vec![1u8; total]).unwrap();
         let storage = CloudStorage { kind: CloudKind::OneDrive, account: "acct".into(), expire_days: 30, ..CloudStorage::default() };
         let cloud = AccountCloud::new(&storage, "token", &base, native_tls::TlsConnector::new().unwrap()).unwrap();
         // The last piece's answer is the file: no id here, so no link.
@@ -890,7 +890,7 @@ mod tests {
         assert!(seen[0].starts_with("POST /me/drive/root:/Picacho/") && seen[0].contains("/big.iso:/createUploadSession") && seen[0].ends_with("bearer"), "{seen:?}");
         assert_eq!(seen[1], format!("PUT /up/1 {ONEDRIVE_PIECE} none bytes 0-{}/{total}", ONEDRIVE_PIECE - 1), "the upload address is its own authorization");
         assert_eq!(seen[2], format!("PUT /up/1 1000 none bytes {ONEDRIVE_PIECE}-{}/{total}", total - 1));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
         // A complete one.
         let (base, seen) = test_server(|method, path, own| match (method, path) {
             ("POST", p) if p.ends_with(":/createUploadSession") => ("200 OK".into(), String::new(), format!(r#"{{"uploadUrl":"{own}/up/2"}}"#)),
@@ -898,13 +898,13 @@ mod tests {
             ("POST", "/me/drive/items/ITEM1/createLink") => ("200 OK".into(), String::new(), r#"{"link":{"webUrl":"https://1drv.ms/u/s!abc"}}"#.into()),
             _ => ("404 Not Found".into(), String::new(), String::new()),
         });
-        let dir = std::env::temp_dir().join(format!("picacho-onedrive-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.zip"), b"abc").unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-onedrive-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::write(dir.join("a.zip"), b"abc").unwrap();
         let cloud = AccountCloud::new(&storage, "token", &base, native_tls::TlsConnector::new().unwrap()).unwrap();
         assert_eq!(cloud.share(&dir.join("a.zip"), "a.zip").unwrap(), "https://1drv.ms/u/s!abc");
         assert!(seen.lock().unwrap().iter().any(|r| r.starts_with("POST /me/drive/items/ITEM1/createLink")));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]

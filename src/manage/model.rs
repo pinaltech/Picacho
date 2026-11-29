@@ -1557,6 +1557,12 @@ pub struct Secret {
     /// Microsoft renews only what is named.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub extra_scopes: String,
+    /// Pinal Mail's zero-access keys (`sync::pinal_za::Keys`, JSON), as
+    /// the person's browser granted them at sign-in; empty where the
+    /// mailbox isn't zero-access. Kept here, in the keychain, never in the
+    /// mail database.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub za_keys: String,
 }
 /// Says which secrets are there, never what they are: one printed for
 /// debugging (`{:?}`, an error's details) would otherwise put passwords
@@ -1574,6 +1580,7 @@ impl std::fmt::Debug for Secret {
             .field("mail_key", &kept(&self.mail_key))
             .field("proton_uid", &self.proton_uid)
             .field("proton_key", &kept(&self.proton_key))
+            .field("za_keys", &kept(&self.za_keys))
             .finish()
     }
 }

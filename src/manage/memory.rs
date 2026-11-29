@@ -73,7 +73,8 @@ pub fn release_unused_soon() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     {
         use std::sync::atomic::{AtomicU64, Ordering};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
+        use web_time::Instant;
         const EVERY: Duration = Duration::from_secs(10);
         static START: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
         // Milliseconds after `START` of the last trim, plus one (0: none yet).
@@ -88,7 +89,7 @@ pub fn release_unused_soon() {
         if LAST.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
             return;
         }
-        let _ = std::thread::Builder::new()
+        let _ = crate::sys::thread::Builder::new()
             .name("picacho-trim".into())
             .spawn(release_unused);
     }

@@ -1,0 +1,18 @@
+[package]
+name = "picacho-web-tracking-numbers"
+version = "0.1.2"
+edition = "2024"
+description = "tracking-numbers 0.1.2 (MIT, Rich Schumacher) with fancy-regex in place of PCRE2, for Picacho in the browser"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+fancy-regex = "0.14"
+include_dir = "0.7.4"
+lazy_static = "1.5.0"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1"

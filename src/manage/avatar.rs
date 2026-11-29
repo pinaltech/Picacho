@@ -40,7 +40,7 @@ impl Backend {
         let image = reader.decode().with_context(|| t!("manage-avatar-this-image-could-not-be-read"))?;
         let square = image.resize_to_fill(SIZE, SIZE, image::imageops::FilterType::Lanczos3);
         let dir = self.store.path.join("avatars");
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         let name = format!("{id}-{}.png", uuid::Uuid::new_v4().simple());
         let path = dir.join(&name);
         square.save_with_format(&path, image::ImageFormat::Png)?;
@@ -48,14 +48,14 @@ impl Backend {
         self.store.set_preference(&key(id), &name)?;
         self.store.set_preference(&source_key(id), source)?;
         if let Some(old) = old {
-            let _ = std::fs::remove_file(old);
+            let _ = crate::sys::fs::remove_file(old);
         }
         Ok(path)
     }
     /// Forgets the account's picture; its initials show again.
     pub fn remove_avatar(&self, id: &str) -> Result<()> {
         if let Some(old) = self.avatar(id) {
-            let _ = std::fs::remove_file(old);
+            let _ = crate::sys::fs::remove_file(old);
         }
         self.store.set_preference(&key(id), "")?;
         // A removed picture is not replaced by the Google one again.
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn uploaded_pictures_are_square_pngs_with_fresh_names() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-avatar-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-avatar-{}", uuid::Uuid::new_v4()));
         let backend = Backend::new(Arc::new(Store::open(&path)?));
         let mut png = Vec::new();
         image::RgbImage::from_pixel(40, 20, image::Rgb([200, 80, 40]))
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(backend.avatar("a"), None);
         // Closes the database first: Windows can't delete an open file.
         drop(backend);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

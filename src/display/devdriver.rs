@@ -18,10 +18,10 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<MailApp>) {
         loop {
             cx.background_executor().timer(Duration::from_millis(150)).await;
             let path = dir.join("cmd");
-            let Ok(text) = std::fs::read_to_string(&path) else {
+            let Ok(text) = crate::sys::fs::read_to_string(&path) else {
                 continue;
             };
-            let _ = std::fs::remove_file(&path);
+            let _ = crate::sys::fs::remove_file(&path);
             for line in text.lines() {
                 let words: Vec<&str> = line.split_whitespace().filter(|w| *w != "&").collect();
                 let dir = dir.clone();
@@ -69,12 +69,12 @@ fn run(
                 id => id,
             };
             let result = capture(id, &dir.join(format!("{name}.png")));
-            let _ = std::fs::write(dir.join(format!("{name}.log")), format!("{result:?}"));
+            let _ = crate::sys::fs::write(dir.join(format!("{name}.log")), format!("{result:?}"));
         }
         Some("log") => {
             let name = words.get(1).copied().unwrap_or("log");
             let offset = this.list_scroll.0.borrow().base_handle.offset();
-            let _ = std::fs::write(
+            let _ = crate::sys::fs::write(
                 dir.join(format!("{name}.txt")),
                 format!("offset={offset:?} selected={:?}", this.selected),
             );
@@ -83,7 +83,7 @@ fn run(
         Some("syncing") => this.syncing = !this.syncing,
         // Writes this app's window numbers, for `snap <name> <number>`.
         Some("windows") => {
-            let _ = std::fs::write(dir.join("windows.txt"), window_numbers());
+            let _ = crate::sys::fs::write(dir.join("windows.txt"), window_numbers());
         }
         // Opens an empty composer in a window of its own.
         Some("composewindow") => {
@@ -189,7 +189,7 @@ fn run(
             this.handle(action, w, cx);
         }
         Some("eml") => {
-            let Some(raw) = words.get(1).and_then(|p| std::fs::read(p).ok()) else {
+            let Some(raw) = words.get(1).and_then(|p| crate::sys::fs::read(p).ok()) else {
                 return;
             };
             let mut account = crate::manage::model::Account::new(Provider::Imap);

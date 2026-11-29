@@ -874,10 +874,10 @@ fn dragging_a_selection_past_the_edge_scrolls(cx: &mut TestAppContext) {
 /// Copied for other apps, the draft's pictures go with the text, in it.
 #[gpui::test]
 fn copies_for_other_apps_carry_their_pictures(cx: &mut TestAppContext) {
-    let dir = std::env::temp_dir().join(format!("picacho-copy-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::sys::temp_dir().join(format!("picacho-copy-{}", uuid::Uuid::new_v4()));
+    crate::sys::fs::create_dir_all(&dir).unwrap();
     let picture = dir.join("dot.png");
-    std::fs::write(&picture, b"\x89PNG-dot").unwrap();
+    crate::sys::fs::write(&picture, b"\x89PNG-dot").unwrap();
     let (composer, cx) = rich_composer("<div>a <img src=\"file:dot.png\" alt=\"dot\"> b</div>", cx);
     let shared = composer.update_in(cx, |c, _, cx| {
         c.rich.update(cx, |r, _| {
@@ -889,5 +889,5 @@ fn copies_for_other_apps_carry_their_pictures(cx: &mut TestAppContext) {
     });
     assert!(shared.contains("src=\"data:image/png;base64,iVBORy1kb3Q=\""), "{shared}");
     assert!(!shared.contains("file:"), "{shared}");
-    std::fs::remove_dir_all(dir).unwrap();
+    crate::sys::fs::remove_dir_all(dir).unwrap();
 }

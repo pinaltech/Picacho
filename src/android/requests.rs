@@ -8,6 +8,7 @@ use jni::{
     EnvUnowned,
     objects::{JClass, JString},
 };
+use web_time::Instant;
 use std::{
     collections::HashMap,
     sync::{
@@ -15,7 +16,7 @@ use std::{
         atomic::{AtomicBool, AtomicI32, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The requests waiting for answers, by id.

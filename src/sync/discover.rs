@@ -102,7 +102,7 @@ pub fn discover(email: &str) -> Option<Settings> {
         return Some(found);
     }
     let domain = domain.as_str();
-    std::thread::scope(|s| {
+    crate::sys::thread::scope(|s| {
         let srv = s.spawn(|| jmap_srv(domain));
         let well_known = s.spawn(|| jmap_well_known(domain));
         let direct = [
@@ -699,7 +699,7 @@ fn open(host: &str, port: u16) -> bool {
 
 fn probe(domain: &str) -> Option<Settings> {
     let first_open = |candidates: Vec<(String, u16)>| {
-        std::thread::scope(|s| {
+        crate::sys::thread::scope(|s| {
             let jobs: Vec<_> = candidates
                 .into_iter()
                 .map(|(host, port)| s.spawn(move || open(&host, port).then_some((host, port))))
@@ -707,7 +707,7 @@ fn probe(domain: &str) -> Option<Settings> {
             jobs.into_iter().find_map(|j| j.join().ok().flatten())
         })
     };
-    let (incoming, smtp) = std::thread::scope(|s| {
+    let (incoming, smtp) = crate::sys::thread::scope(|s| {
         let incoming = s.spawn(|| {
             first_open(vec![
                 (format!("imap.{domain}"), 993),
@@ -1023,7 +1023,7 @@ mod live {
             "a@rust-lang.org",
             "a@zed.dev",
         ] {
-            let start = std::time::Instant::now();
+            let start = web_time::Instant::now();
             println!(
                 "{email}: {:?} in {:?}",
                 super::discover(email),

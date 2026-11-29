@@ -1,0 +1,10 @@
+[package]
+name = "picacho-web-tls"
+version = "0.1.0"
+edition = "2024"
+description = "native-tls's types for Picacho in the browser, which opens no connections of its own"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"

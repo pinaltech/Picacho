@@ -13,28 +13,11 @@
 use super::der;
 use anyhow::{Context, Result, bail, ensure};
 use openssl::x509::X509;
-use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock, Mutex};
 
-/// An identity whose key is on a token.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TokenIdentity {
-    /// The PKCS#11 module that reaches the token (a library's path).
-    pub module: String,
-    /// The token's serial number and label, as it gives them.
-    pub serial: String,
-    pub label: String,
-    /// The private key's CKA_ID, hex.
-    pub key_id: String,
-    /// The certificate (first) and any others of its chain, PEM.
-    pub chain: String,
-}
+pub use super::types::TokenIdentity;
 
 impl TokenIdentity {
-    /// The PIN's id (`manage/hardware.rs`): one per token.
-    pub fn pin_id(&self) -> String {
-        format!("pkcs11:{}#{}", self.module, self.serial)
-    }
     pub fn certificate(&self) -> Option<X509> {
         X509::stack_from_pem(self.chain.as_bytes()).ok()?.into_iter().next()
     }

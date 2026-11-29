@@ -1,8 +1,9 @@
 //! Bounds response memory and total command time underneath verified TLS.
+use web_time::Instant;
 use std::{
     io::{self, Read, Write},
     net::TcpStream,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 pub(crate) const RESPONSE_LIMIT: usize = 32 * 1024 * 1024;

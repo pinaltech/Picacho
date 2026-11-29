@@ -576,14 +576,14 @@ mod tests {
         sort(&mut all, Sort::Oldest);
         assert_eq!(names(&all), ["b.pdf", "c.pdf", "A.pdf"]);
 
-        let dir = std::env::temp_dir().join(format!("picacho-names-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("report.pdf"), b"there already").unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-names-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
+        crate::sys::fs::write(dir.join("report.pdf"), b"there already").unwrap();
         let paths = file_names(["report.pdf", "Report.pdf", "../notes", ".hidden.txt", "notes"], &dir);
         let names: Vec<String> = paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["report (2).pdf", "Report (3).pdf", "notes", "hidden.txt", "notes (2)"]);
         assert!(paths.iter().all(|p| p.parent() == Some(dir.as_path())));
-        std::fs::remove_dir_all(dir).unwrap();
+        crate::sys::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -641,7 +641,7 @@ mod tests {
     /// the mail with a person, address by address.
     #[test]
     fn store_lists_attachments_and_mail_with_a_person() -> Result<()> {
-        let p = std::env::temp_dir().join(format!("picacho-attachments-{}", uuid::Uuid::new_v4()));
+        let p = crate::sys::temp_dir().join(format!("picacho-attachments-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&p)?;
         let pdf = || vec![attachment("plan.pdf", "application/pdf", 10, 1)];
         let mut archived = mail("a:2", "a", "ana@example.com", 20, pdf());
@@ -701,7 +701,7 @@ mod tests {
         assert!(store.attachment_text_matches(&words(&["see"]), 10)?.is_empty());
         assert!(store.attachment_text_matches(&[], 10)?.is_empty());
         drop(store);
-        std::fs::remove_dir_all(p)?;
+        crate::sys::fs::remove_dir_all(p)?;
         Ok(())
     }
 }

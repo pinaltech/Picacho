@@ -11,7 +11,7 @@
 use super::*;
 use crate::display::biometric::{self, Biometry, Failure};
 use crate::manage::applock::{self, Failures, LockSettings, PasscodeHash};
-use std::time::Instant;
+use web_time::Instant;
 
 /// What the lock's settings form is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +73,7 @@ pub(super) fn cover(c: Colors, window: &Window) -> AnyElement {
         .gap_3()
         .bg(rgb(c.bg))
         .text_color(rgb(c.muted))
-        .font_family(".SystemUIFont")
+        .font_family(crate::display::UI_FONT)
         .text_size(px(13.))
         .child(icon_el("lock", 28., c.muted))
         .child(t!("applock-picacho-is-locked"))
@@ -685,7 +685,7 @@ impl MailApp {
         // database takes a while, and holds the cache meanwhile.
         let backend = self.backend.clone();
         let (tx, rx) = futures::channel::oneshot::channel();
-        let started = std::thread::Builder::new()
+        let started = crate::sys::thread::Builder::new()
             .name(t!("applock-encrypt-database").into())
             .spawn(move || {
                 let result = backend.store.set_encrypted(on);
@@ -848,7 +848,7 @@ impl MailApp {
             .justify_center()
             .bg(rgb(c.bg))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             .when_some(insets, |d, i| {
                 d.pt(px(i.top))

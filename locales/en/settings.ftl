@@ -398,3 +398,10 @@ settings-send-pictures-at = Send pictures at
 settings-send-pictures-at-caption = Photos larger than this are made smaller as they’re sent, without where they were taken. Each message can choose otherwise.
 
 settings-large-attachments = Large attachments
+settings-pinal-zero-access-private = Zero-access: Private
+settings-pinal-zero-access-private-about = Your mail is stored encrypted with keys only your devices hold. Standard mail apps can’t open it.
+settings-pinal-zero-access-open = Zero-access: Open
+settings-pinal-zero-access-open-about = Your mail is stored encrypted; mail apps you gave an app password can open it while they’re connected.
+settings-pinal-zero-access-off = Zero-access storage is off
+settings-pinal-zero-access-off-about = Pinal Mail can turn on zero-access storage for your mail in your Pinal account’s Privacy settings. Sign in again here afterwards.
+settings-pinal-privacy-settings = Privacy settings

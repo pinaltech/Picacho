@@ -43,7 +43,8 @@ pub use remote_search::ServerResults;
 mod large;
 #[path = "extras.rs"]
 mod extras;
-#[path = "crl_files.rs"]
+#[cfg_attr(not(target_family = "wasm"), path = "crl_files.rs")]
+#[cfg_attr(target_family = "wasm", path = "../web/stubs/crl_files.rs")]
 pub mod crl_files;
 #[path = "dav_accounts.rs"]
 pub mod dav_accounts;
@@ -372,6 +373,9 @@ pub struct Backend {
     pending: Mutex<Option<Pending>>,
     /// How far the current sign-in has come; see `sign_in_step`.
     sign_in_step: Mutex<SignInStep>,
+    /// The code Pinal's consent screen shows beside the zero-access keys it
+    /// hands this sign-in, while it waits there (`sign_in_code`).
+    sign_in_code: Mutex<String>,
     /// Messages being opened that wait for their account's connection, by
     /// account. Background downloads give way to them.
     waiting: Mutex<HashMap<String, usize>>,
@@ -463,6 +467,7 @@ impl Backend {
             layout_changes: AtomicU64::new(0),
             pending: Mutex::new(None),
             sign_in_step: Mutex::new(SignInStep::Browser),
+            sign_in_code: Mutex::new(String::new()),
             waiting: Mutex::new(HashMap::new()),
             watchers: Mutex::new(HashMap::new()),
             folder_watchers: Mutex::new(HashMap::new()),
@@ -572,9 +577,13 @@ impl Backend {
             t!("manage-backend-sign-in-to-proton-with-its")
         );
         if account.service == crate::manage::model::Service::Pinal {
-            let (secret, who) = crate::sync::oauth::pinal(&account.email, cancel.clone(), &|| {
-                self.step(&cancel, SignInStep::Finishing)
-            })?;
+            let (secret, who) = crate::sync::oauth::pinal(
+                &account.email,
+                cancel.clone(),
+                &|| self.step(&cancel, SignInStep::Finishing),
+                &|code| *self.sign_in_code.lock().unwrap() = code.to_owned(),
+            )?;
+            self.sign_in_code.lock().unwrap().clear();
             ensure!(
                 account.email.is_empty() || account.email.eq_ignore_ascii_case(&who.email),
                 t!("manage-backend-choose-the-same-email-address-to")
@@ -624,6 +633,20 @@ impl Backend {
         }
     }
     /// How far the running sign-in has come.
+    /// The confirmation code of a Pinal sign-in waiting in the browser, or "".
+    pub fn sign_in_code(&self) -> String {
+        self.sign_in_code.lock().unwrap().clone()
+    }
+    /// Pinal Mail's zero-access mode for a Pinal account, from the keys its
+    /// sign-in was granted: `None` where the mailbox isn't zero-access.
+    pub fn pinal_mail_mode(&self, a: &Account) -> Option<crate::sync::pinal_za::Mode> {
+        if a.service != Service::Pinal {
+            return None;
+        }
+        let secret = self.saved_credentials(&a.id).ok()?;
+        let keys: crate::sync::pinal_za::Keys = serde_json::from_str(&secret.za_keys).ok()?;
+        Some(keys.mode)
+    }
     pub fn sign_in_step(&self) -> SignInStep {
         *self.sign_in_step.lock().unwrap()
     }
@@ -642,6 +665,7 @@ impl Backend {
     /// Drops a sign-in kept for retrying, along with its tokens.
     pub fn forget_sign_in(&self) {
         self.pending.lock().unwrap().take();
+        self.sign_in_code.lock().unwrap().clear();
     }
     /// Repeats the step of the last sign-in that failed after the browser.
     pub fn retry_sign_in(&self, cancel: Arc<AtomicBool>) -> Result<Account> {
@@ -765,6 +789,16 @@ impl Backend {
         self.save_credentials(&account.id, &secret)?;
         self.store.save_account(&account)?;
         Ok(account)
+    }
+    /// In the browser: the mailbox of the site Picacho is served from (the
+    /// Pinal Mail account of whoever is signed in to mail.pinal.tech), kept
+    /// as is: the site signs its requests, so there is nothing to check
+    /// before the first sync.
+    #[cfg(target_family = "wasm")]
+    pub fn add_site_account(&self, account: &Account, secret: &Secret) -> Result<()> {
+        account.validate()?;
+        self.save_credentials(&account.id, secret)?;
+        self.store.save_account(account)
     }
     fn check_login(&self, account: &Account, secret: &mut Secret) -> Result<()> {
         if account.provider == Provider::Pop3 {
@@ -1002,7 +1036,7 @@ impl Backend {
             && a.credentials_of.is_empty()
             && let Ok(secret) = self.credentials(&a)
         {
-            std::thread::spawn(move || {
+            crate::sys::thread::spawn(move || {
                 if let Some(endpoint) = crate::sync::oauth::revocation_endpoint(&a) {
                     let _ = crate::sync::oauth::revoke(&endpoint, &a.client_id, &secret);
                 }
@@ -1034,17 +1068,17 @@ impl Backend {
             .and_then(|all| all.into_iter().find(|a| a.id == id))
             .map(|a| a.identities)
             .unwrap_or_default();
-        let _ = std::fs::remove_dir_all(self.sent_queue(id));
+        let _ = crate::sys::fs::remove_dir_all(self.sent_queue(id));
         // Its drafts' own files (attachments, perhaps large) and picture go
         // with their rows; nothing else refers to them.
         let drafts = self.store.drafts(id).unwrap_or_default();
         let avatar = self.avatar(id);
         self.store.remove_account(id)?;
         for d in &drafts {
-            let _ = std::fs::remove_dir_all(self.draft_files(&d.id));
+            let _ = crate::sys::fs::remove_dir_all(self.draft_files(&d.id));
         }
         if let Some(avatar) = avatar {
-            let _ = std::fs::remove_file(avatar);
+            let _ = crate::sys::fs::remove_file(avatar);
         }
         for i in &identities {
             self.forget_identity_secret(i);
@@ -1629,7 +1663,7 @@ impl Backend {
         match self.sync_once(a, &mailbox, limit) {
             Err(error) if crate::sync::retry::transient(&error) => {
                 // Only downloads/snapshots are replayed, never MOVE or SMTP.
-                std::thread::sleep(std::time::Duration::from_millis(250));
+                crate::sys::thread::sleep(std::time::Duration::from_millis(250));
                 self.sync_once(a, &mailbox, limit)
             }
             result => result,
@@ -1966,7 +2000,7 @@ impl Backend {
         let _operation = lock.lock().unwrap();
         match self.catalog_once(a, &mailbox, batch) {
             Err(error) if crate::sync::retry::transient(&error) => {
-                std::thread::sleep(std::time::Duration::from_millis(250));
+                crate::sys::thread::sleep(std::time::Duration::from_millis(250));
                 self.catalog_once(a, &mailbox, batch)
             }
             result => result,
@@ -2992,7 +3026,7 @@ impl Backend {
                     .collect();
                 let mut got: Vec<(&Mail, Result<Vec<u8>>)> = Vec::new();
                 for part in wanted.chunks(AT_ONCE) {
-                    let downloaded: Vec<Result<Vec<u8>>> = std::thread::scope(|scope| {
+                    let downloaded: Vec<Result<Vec<u8>>> = crate::sys::thread::scope(|scope| {
                         let handles: Vec<_> = part
                             .iter()
                             .map(|(_, blob)| {
@@ -4290,7 +4324,7 @@ impl Backend {
         // that verifies is still the one used.
         let sources: Vec<Option<Vec<u8>>> =
             messages.iter().map(|m| self.original(a, m).ok()).collect();
-        let checked: Vec<Option<Plan>> = std::thread::scope(|scope| {
+        let checked: Vec<Option<Plan>> = crate::sys::thread::scope(|scope| {
             let checks: Vec<_> = sources
                 .iter()
                 .map(|raw| {
@@ -4986,19 +5020,19 @@ impl Backend {
     }
     pub(super) fn queue_sent_copy(&self, account: &str, raw: &[u8]) -> Result<()> {
         let dir = self.sent_queue(account);
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         // Named by when, so they are saved in the order they were sent.
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let nanos = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
         let name = format!("{nanos:020}-{}.eml", uuid::Uuid::new_v4());
         // Written whole, then named, so a half-written file is never filed.
         // One that fails is removed: queues read only `.eml` files, so it
         // would otherwise stay (see `tidy_files` for one a crash left).
         let partial = dir.join(format!("{name}.partial"));
-        let written = std::fs::write(&partial, raw).and_then(|()| std::fs::rename(&partial, dir.join(name)));
+        let written = crate::sys::fs::write(&partial, raw).and_then(|()| crate::sys::fs::rename(&partial, dir.join(name)));
         if written.is_err() {
-            let _ = std::fs::remove_file(&partial);
+            let _ = crate::sys::fs::remove_file(&partial);
         }
         Ok(written?)
     }
@@ -5008,7 +5042,7 @@ impl Backend {
     pub fn tidy_files(&self) {
         self.remove_stale_partials();
         self.tidy_opened_attachments();
-        let Ok(queues) = std::fs::read_dir(self.store.path.join("sent-copies")) else {
+        let Ok(queues) = crate::sys::fs::read_dir(self.store.path.join("sent-copies")) else {
             return;
         };
         for queue in queues.flatten() {
@@ -5022,7 +5056,7 @@ impl Backend {
     /// How many copies for Sent are waiting to be saved for an account.
     #[cfg(test)]
     pub fn queued_sent_copies(&self, account: &str) -> usize {
-        std::fs::read_dir(self.sent_queue(account))
+        crate::sys::fs::read_dir(self.sent_queue(account))
             .map(|d| {
                 d.flatten()
                     .filter(|e| e.path().extension().is_some_and(|x| x == "eml"))
@@ -5034,7 +5068,7 @@ impl Backend {
     /// at the first that fails. Copies that never fit, or that have waited
     /// two weeks, are let go. Returns how many were saved.
     fn file_queued_sent_copies(&self, c: &mut Connection, a: &Account) -> Result<usize> {
-        let Ok(entries) = std::fs::read_dir(self.sent_queue(&a.id)) else {
+        let Ok(entries) = crate::sys::fs::read_dir(self.sent_queue(&a.id)) else {
             return Ok(0);
         };
         let mut files: Vec<std::path::PathBuf> = entries
@@ -5045,19 +5079,19 @@ impl Backend {
         files.sort();
         let mut filed = 0;
         for path in files {
-            let stale = std::fs::metadata(&path)
+            let stale = crate::sys::fs::metadata(&path)
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| t.elapsed().ok())
                 .is_some_and(|age| age > std::time::Duration::from_secs(14 * 86_400));
-            let raw = std::fs::read(&path)?;
+            let raw = crate::sys::fs::read(&path)?;
             match self.file_sent_copy(c, a, &raw) {
                 Ok(()) => {
-                    let _ = std::fs::remove_file(&path);
+                    let _ = crate::sys::fs::remove_file(&path);
                     filed += 1;
                 }
                 Err(e) if e.is::<TooLargeForSent>() || stale => {
-                    let _ = std::fs::remove_file(&path);
+                    let _ = crate::sys::fs::remove_file(&path);
                 }
                 Err(e) => return Err(e),
             }
@@ -5075,7 +5109,7 @@ impl Backend {
                 self.queue_draft_removal(&d.account, remote)?;
             }
             // Files taken from a server draft were kept for it alone.
-            let _ = std::fs::remove_dir_all(self.draft_files(id));
+            let _ = crate::sys::fs::remove_dir_all(self.draft_files(id));
         }
         Ok(())
     }
@@ -5197,18 +5231,18 @@ impl Backend {
             return path;
         };
         let dir = self.draft_files(id);
-        if std::fs::create_dir_all(&dir).is_err() {
+        if crate::sys::fs::create_dir_all(&dir).is_err() {
             return path;
         }
-        let mut used: HashSet<String> = std::fs::read_dir(&dir)
+        let mut used: HashSet<String> = crate::sys::fs::read_dir(&dir)
             .map(|e| e.flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect())
             .unwrap_or_default();
         let target = dir.join(distinct_name(&name.to_string_lossy(), &mut used));
-        let moved = std::fs::rename(&path, &target).or_else(|_| std::fs::copy(&path, &target).map(|_| ()));
+        let moved = crate::sys::fs::rename(&path, &target).or_else(|_| crate::sys::fs::copy(&path, &target).map(|_| ()));
         match moved {
             Ok(()) => {
                 if let Some(parent) = path.parent() {
-                    let _ = std::fs::remove_dir_all(parent);
+                    let _ = crate::sys::fs::remove_dir_all(parent);
                 }
                 target
             }
@@ -5219,8 +5253,8 @@ impl Backend {
     /// files, under `name` (made distinct), returning the file.
     pub fn save_pasted(&self, id: &str, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf> {
         let dir = self.draft_files(id);
-        std::fs::create_dir_all(&dir)?;
-        let mut used: HashSet<String> = std::fs::read_dir(&dir)
+        crate::sys::fs::create_dir_all(&dir)?;
+        let mut used: HashSet<String> = crate::sys::fs::read_dir(&dir)
             .map(|e| e.flatten().map(|e| e.file_name().to_string_lossy().to_lowercase()).collect())
             .unwrap_or_default();
         // The name comes from what was pasted (a web page's `data:` URL
@@ -5326,7 +5360,7 @@ impl Backend {
                 }
                 if here(&remote) && d.uploaded == d.fingerprint() {
                     self.store.delete_draft(&d.id)?;
-                    let _ = std::fs::remove_dir_all(self.draft_files(&d.id));
+                    let _ = crate::sys::fs::remove_dir_all(self.draft_files(&d.id));
                     d.id.clear();
                     changed += 1;
                 } else {
@@ -5524,7 +5558,7 @@ impl Backend {
             .collect();
         if !m.attachments().is_empty() || !inline_only.is_empty() {
             let dir = self.draft_files(id);
-            std::fs::create_dir_all(&dir)?;
+            crate::sys::fs::create_dir_all(&dir)?;
             // Names already given, lowercase as case-insensitive disks see them.
             let mut used = std::collections::HashSet::new();
             let mut save = |part: usize, name: String, d: &mut Draft| -> Result<()> {
@@ -5870,7 +5904,7 @@ mod layout_tests {
     /// rest keep their previews, and lists get previews only.
     #[test]
     fn decrypted_messages_keep_few_bodies() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-readable-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-readable-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         for i in 0..40 {
             b.keep_readable(Mail {
@@ -5890,7 +5924,7 @@ mod layout_tests {
         let listed = b.with_readable_previews(vec![bare("m39")]).remove(0);
         assert!(listed.body.is_none() && listed.html.is_none());
         assert_eq!(listed.snippet, "Secret");
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5899,7 +5933,7 @@ mod layout_tests {
     /// the list shown from it isn't rebuilt; a real change moves both on.
     #[test]
     fn unchanged_layouts_keep_their_identity() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-layout-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-layout-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let a = Account::new(Provider::Imap);
         let inbox = Mailbox::Standard(Folder::Inbox);
@@ -5915,7 +5949,7 @@ mod layout_tests {
         let next = b.layout(&a.id, &inbox).unwrap();
         assert_eq!(*next.uids, [2, 3, 4]);
         assert_ne!(b.list_revision(&a.id), revision);
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5924,7 +5958,7 @@ mod layout_tests {
     /// while it uploads isn't saved back; removals queued meanwhile stay.
     #[test]
     fn server_drafts_never_replace_or_revive_drafts_here() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-draft-ids-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-draft-ids-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let other = Draft {
             id: "shared-id".into(),
@@ -5958,7 +5992,7 @@ mod layout_tests {
         b.clear_draft_removals("other", &seen)?;
         assert_eq!(b.draft_removals("other"), vec![remote(2)]);
         drop(b);
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -5966,13 +6000,13 @@ mod layout_tests {
     /// the regular check finds its new mail.
     #[test]
     fn proton_events_turned_off_start_no_watcher() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-events-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-events-{}", uuid::Uuid::new_v4()));
         let b = Arc::new(Backend::new(Arc::new(Store::open(&path)?)));
         let mut a = Account::new(Provider::Proton);
         a.sync.proton_events_seconds = 0;
         b.watch_inbox(&a, |_| {});
         assert!(b.watching().is_empty());
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
     /// Other people's OpenPGP keys are kept in the database, not the
@@ -5980,7 +6014,7 @@ mod layout_tests {
     #[test]
     fn others_keys_are_kept_in_the_database() -> Result<()> {
         use pgp::ser::Serialize as _;
-        let path = std::env::temp_dir().join(format!("picacho-keys-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-keys-{}", uuid::Uuid::new_v4()));
         let store = Arc::new(Store::open(&path)?);
         let b = Backend::new(store.clone());
         let bo = pgp::composed::SignedPublicKey::from(crate::manage::openpgp::test_key("Bo <bo@example.se>", ""))
@@ -5993,7 +6027,7 @@ mod layout_tests {
         let again = Backend::new(store);
         assert!(again.keyring().key_for("bo@example.se").is_some());
         assert_eq!(*again.keyring(), ring);
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 
@@ -6026,7 +6060,7 @@ mod layout_tests {
         use crate::manage::openpgp::{Peer, key_fingerprint, peer_preference_key};
         use base64::Engine as _;
         use pgp::ser::Serialize as _;
-        let path = std::env::temp_dir().join(format!("picacho-peers-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-peers-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let key = |uid: &str| {
             pgp::composed::SignedPublicKey::from(crate::manage::openpgp::test_key(uid, ""))
@@ -6082,7 +6116,7 @@ mod layout_tests {
         assert_eq!(kept(), None);
         b.learn_autocrypt(&mail("Sun, 1 Sep 2024 10:00:00 +0000", Some(&first), false));
         assert_eq!(kept(), key_fingerprint(&first));
-        let _ = std::fs::remove_dir_all(path);
+        let _ = crate::sys::fs::remove_dir_all(path);
         Ok(())
     }
 }

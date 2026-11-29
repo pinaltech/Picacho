@@ -1,7 +1,7 @@
 //! What an SVG from mail may be before usvg reads it.
 //!
 //! usvg loads whatever an `<image>` (or `<feImage>`) names: with its default
-//! options, a path is read from disk (`std::fs::read`), whatever the
+//! options, a path is read from disk (`crate::sys::fs::read`), whatever the
 //! resources folder, so an email's SVG could show local files, or, on
 //! Windows, name a UNC path (`\\host\share\x.png`) and connect to that
 //! host over SMB, handing it the account's NTLM hash, all with remote

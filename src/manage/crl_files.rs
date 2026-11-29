@@ -64,7 +64,7 @@ impl Backend {
     /// The revocation lists you added, as PEM files, for
     /// `smime::CrlCheck`. Empty when there are none.
     pub fn crl_files(&self) -> Vec<std::path::PathBuf> {
-        let Ok(entries) = std::fs::read_dir(self.crl_folder()) else {
+        let Ok(entries) = crate::sys::fs::read_dir(self.crl_folder()) else {
             return Vec::new();
         };
         let mut files: Vec<_> = entries
@@ -85,7 +85,7 @@ impl Backend {
         self.crl_files()
             .iter()
             .filter_map(|path| {
-                let crl = X509Crl::from_pem(&std::fs::read(path).ok()?).ok()?;
+                let crl = X509Crl::from_pem(&crate::sys::fs::read(path).ok()?).ok()?;
                 Some(CrlInfo {
                     id: path.file_stem()?.to_string_lossy().into_owned(),
                     issuer: issuer(&crl),
@@ -101,11 +101,11 @@ impl Backend {
         let crls = parse(data).with_context(|| t!("manage-crl-files-that-isnt-a-certificate-revocation-list"))?;
         ensure!(!crls.is_empty(), t!("manage-crl-files-that-isnt-a-certificate-revocation-list"));
         let folder = self.crl_folder();
-        std::fs::create_dir_all(&folder)?;
+        crate::sys::fs::create_dir_all(&folder)?;
         for crl in &crls {
             let digest = openssl::sha::sha256(&crl.to_der()?);
             let name: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::write(folder.join(format!("{name}.pem")), crl.to_pem()?)?;
+            crate::sys::fs::write(folder.join(format!("{name}.pem")), crl.to_pem()?)?;
         }
         // Read again with the lists: what was read without them may change.
         self.smime_verdicts.lock().unwrap().clear();
@@ -167,7 +167,7 @@ impl Backend {
         );
         let path = self.crl_folder().join(format!("{id}.pem"));
         if path.exists() {
-            std::fs::remove_file(path)?;
+            crate::sys::fs::remove_file(path)?;
         }
         self.smime_verdicts.lock().unwrap().clear();
         Ok(())
@@ -251,11 +251,11 @@ mod tests {
 
     fn fixture(name: &str) -> Vec<u8> {
         let path = format!("{}/tests/fixtures/smime/{name}", env!("CARGO_MANIFEST_DIR"));
-        std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+        crate::sys::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
     }
 
     fn backend() -> (Backend, std::path::PathBuf) {
-        let path = std::env::temp_dir().join(format!("picacho-crls-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-crls-{}", uuid::Uuid::new_v4()));
         (Backend::new(Arc::new(Store::open(&path).unwrap())), path)
     }
 
@@ -288,7 +288,7 @@ mod tests {
         assert!(b.remove_crl_file("../secret").is_err());
         b.remove_crl_file(&listed[1].id).unwrap();
         assert_eq!(b.crl_list(), [listed[0].clone()]);
-        std::fs::remove_dir_all(path).unwrap();
+        crate::sys::fs::remove_dir_all(path).unwrap();
     }
 
     /// With a list added, S/MIME mail is read with it (whose effect on a
@@ -311,7 +311,7 @@ mod tests {
         let id = b.crl_list()[0].id.clone();
         b.remove_crl_file(&id).unwrap();
         assert!(b.smime_crl_check().is_none() && b.smime_verdict("m").is_none());
-        std::fs::remove_dir_all(path).unwrap();
+        crate::sys::fs::remove_dir_all(path).unwrap();
     }
 
     /// Check sender's revocation step (RFC 5280 §6.3, RFC 6960): with
@@ -331,6 +331,6 @@ mod tests {
         assert_eq!(b.smime_verdict("m").unwrap(), before, "unknown changes nothing");
         assert!(fetcher.asked.lock().unwrap().is_empty(), "nothing named, nothing asked");
         assert!(b.check_revocation("other", &fetcher).is_none());
-        std::fs::remove_dir_all(path).unwrap();
+        crate::sys::fs::remove_dir_all(path).unwrap();
     }
 }

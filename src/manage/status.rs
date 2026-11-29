@@ -123,6 +123,9 @@ pub struct AccountIssue {
 }
 impl AccountIssue {
     pub fn new(error: &anyhow::Error) -> Self {
+        // A page's standard error goes nowhere: the browser's console says it.
+        #[cfg(target_family = "wasm")]
+        crate::web::log(&format!("Picacho: {error:#}"));
         Self {
             access: error.downcast_ref::<AccessFailure>().copied(),
             throttled: error.downcast_ref::<Throttled>().is_some(),

@@ -85,7 +85,7 @@ fn resource_policy_blocks_every_network_path_and_enabling_it_loads_css_and_image
     let seen = requests.clone();
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
-    let server = std::thread::spawn(move || {
+    let server = crate::sys::thread::spawn(move || {
         while !stopped.load(Ordering::Relaxed) {
             if let Ok((mut socket, _)) = listener.accept() {
                 // Accepted sockets can inherit the listener's non-blocking
@@ -121,7 +121,7 @@ fn resource_policy_blocks_every_network_path_and_enabling_it_loads_css_and_image
                     body.len()
                 );
             } else {
-                std::thread::sleep(Duration::from_millis(5));
+                crate::sys::thread::sleep(Duration::from_millis(5));
             }
         }
     });
@@ -136,7 +136,7 @@ fn resource_policy_blocks_every_network_path_and_enabling_it_loads_css_and_image
         assert!(!blocked.doc.has_pending_critical_resources());
     }
     let mut allowed = EmailDocument::new(&html, false);
-    let until = std::time::Instant::now() + Duration::from_secs(5);
+    let until = web_time::Instant::now() + Duration::from_secs(5);
     loop {
         allowed.layout(400);
         let box_node = allowed
@@ -147,11 +147,11 @@ fn resource_policy_blocks_every_network_path_and_enabling_it_loads_css_and_image
             break;
         }
         assert!(
-            std::time::Instant::now() < until,
+            web_time::Instant::now() < until,
             "allowed resources did not load; requests={}",
             requests.load(Ordering::Relaxed)
         );
-        std::thread::sleep(Duration::from_millis(10));
+        crate::sys::thread::sleep(Duration::from_millis(10));
     }
     let pixels = allowed.pixels(400, 300, 1., 0);
     assert_eq!(&pixels[(70 * 400 + 30) * 4..][..4], &[0, 255, 0, 255]);
@@ -387,7 +387,7 @@ fn images_sent_with_the_message_show_by_content_id_even_with_remote_content_bloc
         if color_at(&mut email, "mailpiece-image-src-id").1 == [255, 0, 0] {
             break;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        crate::sys::thread::sleep(Duration::from_millis(20));
         email.layout(640);
     }
     let (size, color) = color_at(&mut email, "mailpiece-image-src-id");
@@ -405,7 +405,7 @@ fn images_sent_with_the_message_show_by_content_id_even_with_remote_content_bloc
 #[ignore]
 fn render_to_png() {
     use super::document::Tone;
-    let html = std::fs::read_to_string(std::env::var("SNAP_HTML").unwrap()).unwrap();
+    let html = crate::sys::fs::read_to_string(std::env::var("SNAP_HTML").unwrap()).unwrap();
     let width: u32 = std::env::var("SNAP_WIDTH").ok().and_then(|w| w.parse().ok()).unwrap_or(700);
     // Stand-ins for the images sent with the message.
     let mut inline = crate::manage::model::InlineParts::default();
@@ -423,7 +423,7 @@ fn render_to_png() {
         let mut email = EmailDocument::with_parts(&html, inline.clone(), true, tone);
         email.layout(width);
         // The images arrive on the document's thread.
-        std::thread::sleep(Duration::from_millis(300));
+        crate::sys::thread::sleep(Duration::from_millis(300));
         let height = email.layout(width);
         let h = (height.ceil() as u32).min(6000);
         let mut px = email.pixels(width, h, 1., 0);
@@ -832,12 +832,12 @@ fn screen_readers_get_the_emails_paragraphs_and_its_links() {
 /// before the first layout. A picture inside the email stays.
 #[test]
 fn svg_images_naming_files_are_not_loaded() {
-    let path = std::env::temp_dir().join(format!("picacho-svg-{}.png", std::process::id()));
+    let path = crate::sys::temp_dir().join(format!("picacho-svg-{}.png", std::process::id()));
     let mut png = Vec::new();
     image::RgbaImage::new(2, 2)
         .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .unwrap();
-    std::fs::write(&path, &png).unwrap();
+    crate::sys::fs::write(&path, &png).unwrap();
     use base64::Engine as _;
     let inline = base64::engine::general_purpose::STANDARD.encode(&png);
     let html = format!(
@@ -845,7 +845,7 @@ fn svg_images_naming_files_are_not_loaded() {
         path.display()
     );
     let mut email = EmailDocument::new(&html, true);
-    let _ = std::fs::remove_file(&path);
+    let _ = crate::sys::fs::remove_file(&path);
     for (id, kept) in [("file", false), ("unc", false), ("inside", true)] {
         let node = email.doc.query_selector(&format!("#{id}")).unwrap().unwrap();
         let element = email.doc.get_node(node).unwrap().element_data().unwrap();

@@ -252,9 +252,9 @@ pub(super) struct TreeUi {
     /// The folder whose name is being edited.
     pub(super) renaming: Option<String>,
     /// When each account or folder last opened or closed.
-    toggled: HashMap<String, (u64, std::time::Instant)>,
+    toggled: HashMap<String, (u64, web_time::Instant)>,
     /// The entry that was just dropped or created, which flashes.
-    landed: Option<(String, u64, std::time::Instant)>,
+    landed: Option<(String, u64, web_time::Instant)>,
     anim: u64,
 }
 
@@ -365,11 +365,11 @@ impl MailApp {
         self.tree_ui.anim += 1;
         self.tree_ui
             .toggled
-            .insert(key, (self.tree_ui.anim, std::time::Instant::now()));
+            .insert(key, (self.tree_ui.anim, web_time::Instant::now()));
     }
     fn mark_landed(&mut self, key: String) {
         self.tree_ui.anim += 1;
-        self.tree_ui.landed = Some((key, self.tree_ui.anim, std::time::Instant::now()));
+        self.tree_ui.landed = Some((key, self.tree_ui.anim, web_time::Instant::now()));
     }
 
     /// Adding: an account, a folder or a separator, inside `parent` or at the end.

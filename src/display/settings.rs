@@ -1,6 +1,9 @@
 //! Settings view components.
 use super::*;
 
+/// Where Pinal Mail's zero-access mode is chosen (Pinal Accounts' Privacy tab).
+const PINAL_PRIVACY: &str = "https://accounts.pinal.tech/account#privacy";
+
 /// A sending address being added or changed in Settings.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct IdentityEdit {
@@ -1356,6 +1359,30 @@ impl MailApp {
                 "",
                 text_field("account-nickname", &self.nickname_input),
             ))
+            // Pinal Mail's zero-access storage: how the mailbox is kept, as the
+            // keys this sign-in was granted say. The mode is changed in the
+            // Privacy tab at Pinal, where the root key is, never here.
+            .when(a.service == Service::Pinal, |rows| {
+                let (title, caption) = match self.backend.pinal_mail_mode(a) {
+                    Some(crate::sync::pinal_za::Mode::Private) => {
+                        (t!("settings-pinal-zero-access-private"), t!("settings-pinal-zero-access-private-about"))
+                    }
+                    Some(crate::sync::pinal_za::Mode::Open) => {
+                        (t!("settings-pinal-zero-access-open"), t!("settings-pinal-zero-access-open-about"))
+                    }
+                    None => (t!("settings-pinal-zero-access-off"), t!("settings-pinal-zero-access-off-about")),
+                };
+                rows.row(self.setting_row(
+                    title,
+                    caption,
+                    self.link(
+                        "pinal-privacy",
+                        t!("settings-pinal-privacy-settings"),
+                        Action::OpenUrl(PINAL_PRIVACY.into()),
+                        cx,
+                    ),
+                ))
+            })
             .when(!a.oauth && a.service != Service::Pinal, |rows| {
                 rows.row(self.setting_row(
                     t!("settings-sign-in-name"),
@@ -2563,7 +2590,7 @@ impl Render for SettingsWindow {
             .flex_col()
             .bg(rgb(c.surface))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             .on_action(cx.listener(|this, _: &Close, w, cx| {
                 // Escape closes a menu or the pictures first, then the window.

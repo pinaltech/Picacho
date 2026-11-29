@@ -96,7 +96,7 @@ pub(super) struct Sorting {
     looks_loaded: bool,
     /// The accounts' list revisions when who is known was last read, and
     /// when.
-    known_read: Option<(Vec<u64>, std::time::Instant)>,
+    known_read: Option<(Vec<u64>, web_time::Instant)>,
     known_loading: bool,
     /// Settings → Local AI → Sort the inbox: the inbox category model
     /// sorts too. Its model downloading, how far it has got, and what went
@@ -359,7 +359,7 @@ impl MailApp {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.sorting.known_loading = false;
-                this.sorting.known_read = Some((revisions, std::time::Instant::now()));
+                this.sorting.known_read = Some((revisions, web_time::Instant::now()));
                 if *this.sorting.sorter.known != known {
                     Arc::make_mut(&mut this.sorting.sorter).known = Arc::new(known);
                     this.filter(cx);

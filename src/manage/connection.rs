@@ -8,7 +8,8 @@
 use super::*;
 use crate::manage::status::Throttled;
 use crate::sync::transport::{Extensions, ImapSession, Name, Selected};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A connection unused this long is checked with NOOP before it is trusted,
 /// so a command that is never replayed (STORE, MOVE) is not sent on a
@@ -881,9 +882,8 @@ fn connection_failed(error: &anyhow::Error) -> bool {
             imap::error::Error::Io(_)
                 | imap::error::Error::ConnectionLost
                 | imap::error::Error::Parse(_)
-                | imap::error::Error::Tls(_)
-                | imap::error::Error::TlsHandshake(_)
-        )
+        ) || tls_lost(e)
+
     })
 }
 
@@ -1023,4 +1023,14 @@ mod url_tests {
         assert_eq!(append_date(undated, None), None);
         assert_eq!(append_date(undated, Some(5)), None);
     }
+}
+
+/// TLS failing mid-session (the browser build's IMAP has no TLS of its own).
+#[cfg(not(target_family = "wasm"))]
+fn tls_lost(e: &imap::error::Error) -> bool {
+    matches!(e, imap::error::Error::Tls(_) | imap::error::Error::TlsHandshake(_))
+}
+#[cfg(target_family = "wasm")]
+fn tls_lost(_: &imap::error::Error) -> bool {
+    false
 }

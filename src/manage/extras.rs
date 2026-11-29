@@ -224,7 +224,7 @@ impl Backend {
         let mut used = std::collections::HashSet::new();
         let mut out = Vec::new();
         let mut save = |name: &str, bytes: &[u8], i: usize| -> Result<()> {
-            std::fs::create_dir_all(&dir)?;
+            crate::sys::fs::create_dir_all(&dir)?;
             let name: String = std::path::Path::new(name)
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -267,7 +267,7 @@ impl Backend {
     ) -> Result<std::path::PathBuf> {
         let plain = self.readable_source(a, m)?;
         let dir = self.draft_files(draft);
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         let stem: String = m
             .subject
             .chars()

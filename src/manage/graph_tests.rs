@@ -5,7 +5,7 @@ use super::*;
 use crate::sync::graph::tests::{Fake, serve};
 
 pub(super) fn setup(port: u16) -> Result<(Backend, Account, std::path::PathBuf)> {
-    let path = std::env::temp_dir().join(format!("picacho-graph-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("picacho-graph-{}", uuid::Uuid::new_v4()));
     let mut b = Backend::new(Arc::new(Store::open(&path)?));
     b.test_secret = Some(Secret {
         access_token: "token".into(),
@@ -146,7 +146,7 @@ fn graph_accounts_read_change_and_send_without_imap() -> Result<()> {
     b.delete_forever(&a, &[row])?;
     assert!(fake.lock().unwrap().message(&agenda).is_none());
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -218,7 +218,7 @@ fn exchange_calendars_contacts_and_directory_through_graph() -> Result<()> {
     let found = b.contacts().into_iter().find(|c| c.name == "Cy Park").unwrap();
     assert_eq!(found.emails, ["cy@example.com"]);
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -279,7 +279,7 @@ fn exchange_series_keep_their_rule_changes_and_cancellations() -> Result<()> {
         assert_eq!(master["subject"], "Weekly");
     }
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -289,10 +289,10 @@ fn exchange_series_keep_their_rule_changes_and_cancellations() -> Result<()> {
 fn imported_mail_arrives_as_mail_not_drafts() -> Result<()> {
     let (server, fake) = serve(Fake::new());
     let (b, a, path) = setup(server.port)?;
-    let dir = std::env::temp_dir().join(format!("picacho-graph-import-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir)?;
+    let dir = crate::sys::temp_dir().join(format!("picacho-graph-import-{}", uuid::Uuid::new_v4()));
+    crate::sys::fs::create_dir_all(&dir)?;
     let eml = dir.join("old.eml");
-    std::fs::write(&eml, b"From: Ana <ana@example.org>\r\nTo: qa@example.com\r\nSubject: From the archive\r\nDate: Mon, 02 Mar 2026 10:00:00 +0000\r\nMessage-ID: <old-1@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nKept for years.\r\n--b\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\nContent-Disposition: attachment; filename=\"a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--b--\r\n")?;
+    crate::sys::fs::write(&eml, b"From: Ana <ana@example.org>\r\nTo: qa@example.com\r\nSubject: From the archive\r\nDate: Mon, 02 Mar 2026 10:00:00 +0000\r\nMessage-ID: <old-1@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nKept for years.\r\n--b\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\nContent-Disposition: attachment; filename=\"a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--b--\r\n")?;
     let moved = b.import_messages(&a, &Folder::Archive.into(), &[eml], &AtomicBool::new(false))?;
     assert_eq!(moved.done, 1);
     {
@@ -310,8 +310,8 @@ fn imported_mail_arrives_as_mail_not_drafts() -> Result<()> {
         assert!(!m.draft && m.read && m.folder == "f-sent");
     }
     drop(b);
-    let _ = std::fs::remove_dir_all(dir);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(dir);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -343,10 +343,10 @@ fn exchange_holds_scheduled_mail_and_takes_large_mail_in_pieces() -> Result<()> 
         assert_eq!(deferred.as_deref(), Some(crate::sync::graph::graph_time(at).as_str()));
     }
     // Five megabytes of attachment: in pieces.
-    let dir = std::env::temp_dir().join(format!("picacho-graph-large-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir)?;
+    let dir = crate::sys::temp_dir().join(format!("picacho-graph-large-{}", uuid::Uuid::new_v4()));
+    crate::sys::fs::create_dir_all(&dir)?;
     let file = dir.join("big.bin");
-    std::fs::write(&file, vec![7u8; 5 * 1024 * 1024])?;
+    crate::sys::fs::write(&file, vec![7u8; 5 * 1024 * 1024])?;
     let big = Draft {
         id: "big".into(),
         account: a.id.clone(),
@@ -366,8 +366,8 @@ fn exchange_holds_scheduled_mail_and_takes_large_mail_in_pieces() -> Result<()> 
         assert!(raw.contains("Subject: Big") && raw.contains("[attached big.bin]") && deferred.is_none());
     }
     drop(b);
-    let _ = std::fs::remove_dir_all(dir);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(dir);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -404,7 +404,7 @@ fn the_focused_inbox_sorts_the_categories() -> Result<()> {
     b.sync(&a, Folder::Inbox, 50)?;
     assert_eq!(category(&other), ("focused".into(), Category::Primary));
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -467,8 +467,8 @@ fn graph_follow_ups_find_replies_and_share_through_a_note() -> Result<()> {
     assert!(ids(&b, &a).is_empty());
     assert_eq!(notes(&fake), 1);
     drop((b, b2));
-    let _ = std::fs::remove_dir_all(path);
-    let _ = std::fs::remove_dir_all(path2);
+    let _ = crate::sys::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path2);
     Ok(())
 }
 
@@ -507,7 +507,7 @@ fn graph_snoozes_are_shared_with_other_computers() -> Result<()> {
     assert_eq!(notes, ["Picacho: snoozed messages"]);
     drop(f);
     drop((b, b2));
-    let _ = std::fs::remove_dir_all(path);
-    let _ = std::fs::remove_dir_all(path2);
+    let _ = crate::sys::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path2);
     Ok(())
 }

@@ -339,7 +339,7 @@ impl Render for MessageWindow {
             .flex_col()
             .bg(rgb(c.surface))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             .on_action(cx.listener(|_, _: &CloseWindow, w, _| w.remove_window()))
             .on_action(cx.listener(|_, _: &Close, w, _| w.remove_window()))
@@ -578,7 +578,7 @@ const MAX_MSG_FILE: u64 = 64 * 1024 * 1024;
 fn read_email_file(path: &std::path::Path) -> anyhow::Result<Mail> {
     use std::io::Read as _;
     let named_msg = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("msg"));
-    let file = std::fs::File::open(path)?;
+    let file = crate::sys::fs::File::open(path)?;
     let limit = if named_msg { MAX_MSG_FILE } else { MAX_EMAIL_FILE };
     let size = file.metadata()?.len();
     anyhow::ensure!(size <= limit, t!("message-window-the-file-is-too-large"));
@@ -607,19 +607,19 @@ mod tests {
     /// within it opens.
     #[test]
     fn email_files_are_refused_by_size_before_being_read() -> anyhow::Result<()> {
-        let dir = std::env::temp_dir().join(format!("picacho-eml-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::sys::temp_dir().join(format!("picacho-eml-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir)?;
         let huge = dir.join("huge.eml");
-        std::fs::File::create(&huge)?.set_len(MAX_EMAIL_FILE + 1)?;
+        crate::sys::fs::File::create(&huge)?.set_len(MAX_EMAIL_FILE + 1)?;
         let err = read_email_file(&huge).unwrap_err();
         assert_eq!(err.to_string(), t!("message-window-the-file-is-too-large"));
         let msg = dir.join("large.msg");
-        std::fs::File::create(&msg)?.set_len(MAX_MSG_FILE + 1)?;
+        crate::sys::fs::File::create(&msg)?.set_len(MAX_MSG_FILE + 1)?;
         assert_eq!(read_email_file(&msg).unwrap_err().to_string(), t!("message-window-the-file-is-too-large"));
         let small = dir.join("small.eml");
-        std::fs::write(&small, b"From: ana@example.com\r\nSubject: Hello\r\n\r\nHi\r\n")?;
+        crate::sys::fs::write(&small, b"From: ana@example.com\r\nSubject: Hello\r\n\r\nHi\r\n")?;
         assert_eq!(read_email_file(&small)?.subject, "Hello");
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
 }

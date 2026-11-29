@@ -34,25 +34,25 @@ pub fn compile(source: &Path, target: &Path) -> Result<()> {
             .with_context(|| t!("manage-local-ai-coreml-core-ml-gave-no-compiled-model"))
     })?;
     if target.exists() {
-        std::fs::remove_dir_all(target)?;
+        crate::sys::fs::remove_dir_all(target)?;
     }
     // The compiled model is in a temporary directory, maybe on another volume.
-    if std::fs::rename(&path, target).is_err() {
+    if crate::sys::fs::rename(&path, target).is_err() {
         copy_dir(Path::new(&path), target)?;
-        let _ = std::fs::remove_dir_all(&path);
+        let _ = crate::sys::fs::remove_dir_all(&path);
     }
     Ok(())
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
+    crate::sys::fs::create_dir_all(to)?;
+    for entry in crate::sys::fs::read_dir(from)? {
         let entry = entry?;
         let dest = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
             copy_dir(&entry.path(), &dest)?;
         } else {
-            std::fs::copy(entry.path(), dest)?;
+            crate::sys::fs::copy(entry.path(), dest)?;
         }
     }
     Ok(())
@@ -184,12 +184,12 @@ mod tests {
             );
             return Ok(());
         }
-        let dir = std::env::temp_dir().join(format!("coreml-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("coreml-{}", uuid::Uuid::new_v4()));
         let source = super::super::test_model("otp-v1.mlmodel");
         let compiled = dir.join("otp.mlmodelc");
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         compile(&source, &compiled)?;
-        let grown = std::thread::spawn(move || -> Result<u64> {
+        let grown = crate::sys::thread::spawn(move || -> Result<u64> {
             let model = CoreMlModel::load(&compiled, super::super::otp::DIM)?;
             let x = [(1, 1.0), (7, 0.5)];
             for _ in 0..2_000 {
@@ -203,7 +203,7 @@ mod tests {
         })
         .join()
         .unwrap()?;
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
         eprintln!("resident memory grew {grown} KB over 20,000 scores");
         assert!(grown < 20 * 1024, "grew {grown} KB");
         Ok(())

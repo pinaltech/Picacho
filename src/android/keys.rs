@@ -28,9 +28,10 @@ use base64::{
 };
 use jni::{JValue, jni_sig, jni_str, objects::JByteArray};
 use serde_json::{Value, json};
+use web_time::Instant;
 use std::{
     sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
 use webauthn_authenticator_rs::{
     error::{CtapError, WebauthnCError},
@@ -101,7 +102,7 @@ impl KeySearch {
                 Some(1) => return Ok(KeyToken::new(Link::Usb, cancel)),
                 Some(2) => return Ok(KeyToken::new(Link::Nfc, cancel)),
                 Some(3) => bail!(t!("android-keys-picacho-wasnt-allowed-to-use-the")),
-                _ => std::thread::sleep(Duration::from_millis(150)),
+                _ => crate::sys::thread::sleep(Duration::from_millis(150)),
             }
         }
     }

@@ -41,7 +41,7 @@ mod tests {
     fn pop3_loopback_uidl_and_dot_unstuffing() -> Result<()> {
         let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?;
-        let server = std::thread::spawn(move || {
+        let server = crate::sys::thread::spawn(move || {
             let (mut s, _) = listener.accept().unwrap();
             s.write_all(b"+OK ready\r\n").unwrap();
             let mut r = BufReader::new(s);

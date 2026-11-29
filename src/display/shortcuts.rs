@@ -25,13 +25,13 @@ pub(super) fn save_base(cx: &mut App) {
 pub(super) fn file_path() -> std::path::PathBuf {
     // Tests keep away from the person's own shortcuts.
     #[cfg(test)]
-    return std::env::temp_dir()
+    return crate::sys::temp_dir()
         .join(format!("picacho-test-shortcuts-{}", std::process::id()))
         .join(FILE);
     #[allow(unreachable_code)]
     directories::ProjectDirs::from("tech", "pinal", "picacho")
         .map(|p| p.config_dir().join(FILE))
-        .unwrap_or_else(|| std::env::temp_dir().join(FILE))
+        .unwrap_or_else(|| crate::sys::temp_dir().join(FILE))
 }
 
 /// Which part of Settings → Keyboard Shortcuts an action is listed in.
@@ -203,7 +203,7 @@ fn parse(text: &str) -> HashMap<String, String> {
 
 /// The shortcuts as the file at `path` changes them.
 pub(super) fn overrides_from(path: &std::path::Path) -> HashMap<String, String> {
-    std::fs::read_to_string(path)
+    crate::sys::fs::read_to_string(path)
         .map(|t| parse(&t))
         .unwrap_or_default()
 }
@@ -228,7 +228,7 @@ fn ensure_file_at(path: &std::path::Path) -> std::io::Result<()> {
         return Ok(());
     }
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        crate::sys::fs::create_dir_all(dir)?;
     }
     let mut text = String::from(HEADER);
     for group in Group::ALL {
@@ -237,7 +237,7 @@ fn ensure_file_at(path: &std::path::Path) -> std::io::Result<()> {
             text.push_str(&format!("# {} = {}\n", b.name, b.default));
         }
     }
-    std::fs::write(path, text)
+    crate::sys::fs::write(path, text)
 }
 
 /// `text` with `name`'s line, set or commented out, replaced by `line`: in
@@ -285,8 +285,8 @@ fn set_at(path: &std::path::Path, name: &str, keys: Option<&str>) -> std::io::Re
             format!("# {name} = {default}")
         }
     };
-    let text = std::fs::read_to_string(path)?;
-    std::fs::write(path, with_line(&text, name, &line))
+    let text = crate::sys::fs::read_to_string(path)?;
+    crate::sys::fs::write(path, with_line(&text, name, &line))
 }
 
 /// The host's operating system, for reading `secondary`.
@@ -613,9 +613,9 @@ pub(super) fn reload(cx: &mut App) -> Vec<String> {
 /// automatically while Picacho runs.
 #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
 pub(super) fn watch(cx: &mut App) {
-    type Stamp = Option<(Option<std::time::SystemTime>, u64)>;
+    type Stamp = Option<(Option<web_time::SystemTime>, u64)>;
     fn stamp(path: &std::path::Path) -> Stamp {
-        let meta = std::fs::metadata(path).ok()?;
+        let meta = crate::sys::fs::metadata(path).ok()?;
         Some((meta.modified().ok(), meta.len()))
     }
     let path = file_path();
@@ -1122,7 +1122,7 @@ mod tests {
 
     #[test]
     fn settings_saves_shortcuts_to_the_file() {
-        let dir = std::env::temp_dir().join(format!("picacho-shortcuts-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-shortcuts-{}", uuid::Uuid::new_v4()));
         let path = dir.join("shortcuts.txt");
         set_at(&path, "reply", Some("secondary-y")).unwrap();
         set_at(&path, "archive", Some("none")).unwrap();
@@ -1138,9 +1138,9 @@ mod tests {
         let custom = overrides_from(&path);
         assert!(is_default(reply, &custom));
         // The file still lists every action once.
-        let text = std::fs::read_to_string(&path).unwrap();
+        let text = crate::sys::fs::read_to_string(&path).unwrap();
         assert_eq!(text.matches("reply =").count(), 1);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1275,13 +1275,13 @@ mod tests {
         act(&view, Action::Keys(KeyAction::ResetAll), cx);
         let custom = overrides_from(&file_path());
         assert!(bindable().iter().all(|b| is_default(b, &custom)));
-        let _ = std::fs::remove_dir_all(file_path().parent().unwrap());
+        let _ = crate::sys::fs::remove_dir_all(file_path().parent().unwrap());
     }
 
     #[gpui::test]
     fn reloading_shortcuts_updates_active_keybindings(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("picacho-shortcuts-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-shortcuts-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("shortcuts.txt");
 
         cx.update(|cx| {
@@ -1290,7 +1290,7 @@ mod tests {
             cx.bind_keys([base]);
             save_base(cx);
 
-            std::fs::write(&path, "reply = ctrl-alt-r\narchive = none\n").unwrap();
+            crate::sys::fs::write(&path, "reply = ctrl-alt-r\narchive = none\n").unwrap();
             let warnings = reload_from(&path, cx);
             assert!(warnings.is_empty());
 
@@ -1322,7 +1322,7 @@ mod tests {
             drop(active);
 
             // Edit the file again: live reload replaces the custom Reply key and restores Archive.
-            std::fs::write(&path, "reply = ctrl-shift-y\n").unwrap();
+            crate::sys::fs::write(&path, "reply = ctrl-shift-y\n").unwrap();
             let warnings = reload_from(&path, cx);
             assert!(warnings.is_empty());
 
@@ -1346,6 +1346,6 @@ mod tests {
             );
         });
 
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 }

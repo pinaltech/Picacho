@@ -264,12 +264,12 @@ pub fn export_wkd(
         let root = dir.join(&domain);
         let base = root.join(".well-known").join("openpgpkey");
         let hu = base.join("hu");
-        std::fs::create_dir_all(&hu)?;
+        crate::sys::fs::create_dir_all(&hu)?;
         let policy = base.join("policy");
         if !policy.exists() {
-            std::fs::write(&policy, b"")?;
+            crate::sys::fs::write(&policy, b"")?;
         }
-        std::fs::write(hu.join(&hash), binary_key)?;
+        crate::sys::fs::write(hu.join(&hash), binary_key)?;
         if !roots.contains(&root) {
             roots.push(root);
         }
@@ -638,8 +638,8 @@ mod tests {
 
     #[test]
     fn export_wkd_writes_hashed_keys_and_policy_per_domain() {
-        let dir = std::env::temp_dir().join(format!("picacho-wkd-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-wkd-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let written = export_wkd(
             &[
                 ("Joe.Doe@Example.ORG".into(), vec![0x99, 0x01, 0x02]),
@@ -653,9 +653,9 @@ mod tests {
         assert_eq!(written, vec![dir.join("example.org")]);
         let base = dir.join("example.org").join(".well-known").join("openpgpkey");
         let expected_key = base.join("hu").join("iy9q119eutrkn8s1mk4r39qejnbu3n5q");
-        assert_eq!(std::fs::read(&expected_key).unwrap(), vec![0x99, 0x01, 0x02]);
+        assert_eq!(crate::sys::fs::read(&expected_key).unwrap(), vec![0x99, 0x01, 0x02]);
         assert!(base.join("policy").is_file());
         assert!(export_wkd(&[("bad".into(), vec![1])], &dir).is_err());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 }

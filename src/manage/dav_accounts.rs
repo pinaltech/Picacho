@@ -234,7 +234,7 @@ mod tests {
     /// have APIs of their own (`connect_google_calendar`…), not DAV.
     #[test]
     fn servers_from_mail_accounts_name_them_and_how_to_sign_in() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-dav-accounts-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-dav-accounts-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let gmail = Account { oauth: true, id: "g".into(), ..account(Provider::Gmail) };
         assert!(b.mail_caldav(&gmail).is_err() && b.mail_carddav(&gmail).is_err());
@@ -243,7 +243,7 @@ mod tests {
         let cal = b.mail_caldav(&imap)?;
         assert_eq!((cal.url.as_str(), cal.user.as_str(), cal.bearer), ("example.org", "ana", false));
         assert!(b.mail_caldav(&account(Provider::Outlook)).is_err());
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 
@@ -253,7 +253,7 @@ mod tests {
     /// own server setting stays apart from the account's mail.
     #[test]
     fn shared_sign_ins_follow_the_mail_account() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-dav-accounts-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-dav-accounts-{}", uuid::Uuid::new_v4()));
         let mut b = Backend::new(Arc::new(Store::open(&path)?));
         let imap = Account { id: "i".into(), ..account(Provider::Imap) };
         b.store.save_account(&imap)?;
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(b.mail_account_secret("g")?, "token");
         let err = b.mail_account_secret("gone").unwrap_err();
         assert!(format!("{err:#}").contains("Choose another"), "{err:#}");
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

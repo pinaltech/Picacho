@@ -152,7 +152,7 @@ mod platform {
     pub fn authenticate(reason: &str, tx: oneshot::Sender<Answer>) {
         let reason = reason.to_owned();
         // The Java side answers on its UI thread; this one waits for it.
-        let _ = std::thread::Builder::new()
+        let _ = crate::sys::thread::Builder::new()
             .name("biometrics".into())
             .spawn(move || {
                 let _ = tx.send(crate::android::authenticate_biometrics(&reason));

@@ -7,7 +7,7 @@ pub(super) fn ease_out(t: f32) -> f32 {
 }
 
 impl MailApp {
-    pub(super) fn pane_animating(since: Option<std::time::Instant>) -> bool {
+    pub(super) fn pane_animating(since: Option<web_time::Instant>) -> bool {
         since.is_some_and(|t| t.elapsed() < PANE_ANIMATION)
     }
     /// Re-renders once an animation finishes so its outgoing layer is dropped.
@@ -25,7 +25,7 @@ impl MailApp {
         self.sidebar_from = self.sidebar_shown.get();
         self.sidebar_collapsed = collapsed;
         self.sidebar_anim += 1;
-        self.sidebar_since = Some(std::time::Instant::now());
+        self.sidebar_since = Some(web_time::Instant::now());
         Self::after_animation(cx);
         self
             .backend
@@ -322,10 +322,10 @@ impl MailApp {
                     // The size first: a file chosen by mistake (a disk image)
                     // isn't read into memory whole only to be refused.
                     anyhow::ensure!(
-                        std::fs::metadata(&path)?.len() <= 20 << 20,
+                        crate::sys::fs::metadata(&path)?.len() <= 20 << 20,
                         t!("panes-choose-a-picture-under-20-mb")
                     );
-                    let bytes = std::fs::read(&path)?;
+                    let bytes = crate::sys::fs::read(&path)?;
                     anyhow::ensure!(bytes.len() <= 20 << 20, t!("panes-choose-a-picture-under-20-mb"));
                     backend.set_avatar(&key, &bytes, "custom")
                 })
@@ -473,7 +473,7 @@ impl MailApp {
         self.reader_from = self.reader_shown.get();
         self.reader_collapsed = collapsed;
         self.reader_anim += 1;
-        self.reader_since = Some(std::time::Instant::now());
+        self.reader_since = Some(web_time::Instant::now());
         Self::after_animation(cx);
         self
             .backend

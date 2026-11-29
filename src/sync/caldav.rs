@@ -801,7 +801,7 @@ pub fn attach(
     // Servers refuse large files anyway; don't read a huge one into memory.
     const MOST: u64 = 100 * 1024 * 1024;
     let most = most_size.map_or(MOST, |m| m.min(MOST));
-    let size = std::fs::metadata(path)?.len();
+    let size = crate::sys::fs::metadata(path)?.len();
     ensure!(
         size <= most,
         if most >= 1 << 20 {
@@ -816,7 +816,7 @@ pub fn attach(
             t!("sync-caldav-this-event-has-as-many-attachments", most = n)
         );
     }
-    let data = std::fs::read(path)?;
+    let data = crate::sys::fs::read(path)?;
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -960,11 +960,11 @@ mod tests {
             ("POST", "/cal/e.ics?action=attachment-remove&managed-id=m1") => ("204 No Content", String::new()),
             _ => ("404 Not Found", format!("{method} {path}")),
         });
-        let dir = std::env::temp_dir().join(format!("picacho-attach-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::sys::temp_dir().join(format!("picacho-attach-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir)?;
         let (small, big) = (dir.join("s.txt"), dir.join("b.txt"));
-        std::fs::write(&small, "small")?;
-        std::fs::write(&big, "x".repeat(100))?;
+        crate::sys::fs::write(&small, "small")?;
+        crate::sys::fs::write(&big, "x".repeat(100))?;
         let srv = Server { url: format!("http://127.0.0.1:{port}"), user: "ana".into(), ..Default::default() };
         let tls = || native_tls::TlsConnector::new().unwrap();
         let at = 1_795_510_800; // 2026-11-24T09:00Z
@@ -988,7 +988,7 @@ mod tests {
         remove_attachment(&srv, "secret", tls(), &stored, "m1", None)?;
         assert!(remove_attachment(&srv, "secret", tls(), &stored, "", None).is_err());
         assert_eq!(server.join().unwrap().len(), 8);
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
     fn dav_disposition(name: &str) -> String {

@@ -952,7 +952,7 @@ mod imp {
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 mod imp {
     use super::Context;
     use anyhow::{Result, bail};
@@ -982,32 +982,32 @@ pub(crate) mod tests {
         fn drop(&mut self) {
             let _ = self.kdc.kill();
             let _ = self.kdc.wait();
-            let _ = std::fs::remove_dir_all(&self.dir);
+            let _ = crate::sys::fs::remove_dir_all(&self.dir);
         }
     }
     pub(crate) fn realm() -> Result<Realm> {
         use anyhow::ensure;
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let alone = ONE.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("picacho-krb-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir)?;
+        let dir = crate::sys::temp_dir().join(format!("picacho-krb-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir)?;
         let port = std::net::TcpListener::bind("127.0.0.1:0")?
             .local_addr()?
             .port();
         let d = dir.display();
-        std::fs::write(
+        crate::sys::fs::write(
             dir.join("krb5.conf"),
             format!(
                 "[libdefaults]\n default_realm = PICACHO.TEST\n dns_lookup_kdc = false\n dns_lookup_realm = false\n rdns = false\n dns_canonicalize_hostname = false\n qualify_shortname = \"\"\n default_ccache_name = FILE:{d}/ccache\n default_keytab_name = FILE:{d}/keytab\n[realms]\n PICACHO.TEST = {{\n  kdc = 127.0.0.1:{port}\n }}\n[domain_realm]\n localhost = PICACHO.TEST\n .localdomain = PICACHO.TEST\n localdomain = PICACHO.TEST\n"
             ),
         )?;
-        std::fs::write(
+        crate::sys::fs::write(
             dir.join("kdc.conf"),
             format!(
                 "[kdcdefaults]\n kdc_ports = {port}\n kdc_tcp_ports = {port}\n[realms]\n PICACHO.TEST = {{\n  database_name = {d}/principal\n  key_stash_file = {d}/stash\n  acl_file = {d}/kadm5.acl\n  kdc_ports = {port}\n  kdc_tcp_ports = {port}\n }}\n[logging]\n kdc = FILE:{d}/kdc.log\n"
             ),
         )?;
-        std::fs::write(dir.join("kadm5.acl"), "")?;
+        crate::sys::fs::write(dir.join("kadm5.acl"), "")?;
         let env = |c: &mut Command| {
             c.env("KRB5_CONFIG", dir.join("krb5.conf"))
                 .env("KRB5_KDC_PROFILE", dir.join("kdc.conf"))
@@ -1085,7 +1085,7 @@ pub(crate) mod tests {
             if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            crate::sys::thread::sleep(std::time::Duration::from_millis(50));
         }
         run(&["kinit", "ana@PICACHO.TEST"], Some("user-password\n"))?;
         // SAFETY: set before the library reads its configuration, in a

@@ -58,7 +58,7 @@ static SCOPED: Mutex<bool> = Mutex::new(false);
 pub fn folder_for(store_dir: &Path) -> Option<PathBuf> {
     use sha2::Digest as _;
     let local = directories::ProjectDirs::from("tech", "pinal", "picacho")?.data_local_dir().to_owned();
-    let canonical = std::fs::canonicalize(store_dir).unwrap_or_else(|_| store_dir.to_owned());
+    let canonical = crate::sys::fs::canonicalize(store_dir).unwrap_or_else(|_| store_dir.to_owned());
     let digest = sha2::Sha256::digest(canonical.to_string_lossy().to_lowercase().as_bytes());
     let tag: String = digest[..6].iter().map(|b| format!("{b:02x}")).collect();
     Some(local.join("Search").join(tag))
@@ -137,7 +137,7 @@ fn scope_warning(folder: &Path, e: &windows::core::Error) -> String {
 /// indexed locations.
 pub fn prepare() -> Result<()> {
     let folder = folder_or_err()?;
-    std::fs::create_dir_all(folder)
+    crate::sys::fs::create_dir_all(folder)
         .with_context(|| t!("manage-system-search-couldnt-make-folder", path = folder.display().to_string()))?;
     if let Err(e) = crate::display::windows::restrict_to_user(folder) {
         eprintln!("Picacho: couldn't limit the system search folder to this user: {e}");
@@ -191,25 +191,25 @@ fn write(path: &Path, bytes: &[u8], date: i64) -> Result<()> {
     use std::io::Write as _;
     let partial = path.with_extension("partial");
     {
-        let mut file = std::fs::File::create(&partial)?;
+        let mut file = crate::sys::fs::File::create(&partial)?;
         file.write_all(bytes)?;
         // Search results sort and show by date: the message's.
         if let Some(when) = u64::try_from(date)
             .ok()
             .filter(|d| *d > 0)
-            .and_then(|d| std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(d)))
+            .and_then(|d| web_time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(d)))
         {
             let _ = file.set_modified(when);
         }
     }
-    std::fs::rename(&partial, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&partial);
+    crate::sys::fs::rename(&partial, path).inspect_err(|_| {
+        let _ = crate::sys::fs::remove_file(&partial);
     })?;
     Ok(())
 }
 
 fn remove(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
+    match crate::sys::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
     }
@@ -239,7 +239,7 @@ pub fn clear() -> Result<()> {
     }
     *SCOPED.lock().unwrap_or_else(|e| e.into_inner()) = false;
     *WARNING.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    match std::fs::remove_dir_all(folder) {
+    match crate::sys::fs::remove_dir_all(folder) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(e).with_context(|| t!("manage-system-search-couldnt-remove-folder", path = folder.display().to_string()))
         }

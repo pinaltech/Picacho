@@ -653,7 +653,7 @@ mod tests {
     fn matches_the_training_code() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/otp/parity.json");
         let cases: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            serde_json::from_str(&crate::sys::fs::read_to_string(path).unwrap()).unwrap();
         let model = model();
         for case in cases.as_array().unwrap() {
             let subject = case["subject"].as_str().unwrap();

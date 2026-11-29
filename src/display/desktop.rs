@@ -15,7 +15,7 @@ pub const APP_ID: &str = "tech.pinal.picacho";
 /// ships its own.
 pub fn register() {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    std::thread::spawn(|| {
+    crate::sys::thread::spawn(|| {
         let _ = install();
     });
 }
@@ -249,16 +249,16 @@ fn plasmoid_words(id: &str) -> Option<fn() -> (&'static str, &'static str)> {
 /// not reload on every start.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 pub(super) fn write_if_changed(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    if std::fs::read(path).is_ok_and(|old| old == bytes) {
+    if crate::sys::fs::read(path).is_ok_and(|old| old == bytes) {
         return Ok(());
     }
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        crate::sys::fs::create_dir_all(dir)?;
     }
     // Write beside it and rename, so a launcher never reads half a file.
     let partial = path.with_extension("partial");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, path)
+    crate::sys::fs::write(&partial, bytes)?;
+    crate::sys::fs::rename(&partial, path)
 }
 
 /// Quotes a path for a desktop entry's Exec key.
@@ -296,7 +296,7 @@ mod tests {
     fn plasmoids_are_named_as_their_metadata_names_them() {
         for widget in ["inbox", "calendar", "packages", "receipts"] {
             let path = format!("packaging/linux/plasmoids/tech.pinal.picacho.{widget}/metadata.json");
-            let file = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&path)).unwrap();
+            let file = crate::sys::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&path)).unwrap();
             let json: serde_json::Value = serde_json::from_slice(&super::named(&file)).unwrap();
             let id = json["KPlugin"]["Id"].as_str().unwrap();
             let (name, about) = crate::i18n::in_source(super::plasmoid_words(id).unwrap());

@@ -802,7 +802,7 @@ mod tests {
         let (cert, acceptor) = crate::manage::backend::protocol_tests_tls()?;
         let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
-        let server = std::thread::spawn(move || {
+        let server = crate::sys::thread::spawn(move || {
             let stream = acceptor.accept(listener.accept().unwrap().0).unwrap();
             let mut r = BufReader::new(stream);
             r.get_mut().write_all(b"+OK ready\r\n").unwrap();

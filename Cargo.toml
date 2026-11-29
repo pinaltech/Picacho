@@ -1,6 +1,6 @@
 [package]
 name = "picacho"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Picacho: a fast, native email client for macOS, Windows, and Linux"
 license = "MIT"
@@ -27,7 +27,7 @@ base64 = "0.23"
 # `complex-scripts`: word and line breaks for Chinese, Japanese, Thai, Khmer,
 # Lao and Burmese (ICU4X's dictionaries and models), without which a long
 # press selected whole lines of Japanese and Thai text didn't wrap.
-blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["system-fonts", "svg", "woff", "floats", "complex-scripts"] }
+blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["svg", "woff", "floats", "complex-scripts"] }
 blitz-html = { version = "=0.3.0-beta.4", default-features = false }
 blitz-paint = { version = "=0.3.0-beta.4", default-features = false, features = ["svg"] }
 blitz-traits = "=0.3.0-beta.4"
@@ -36,7 +36,6 @@ style = { package = "stylo", version = "=0.22.0" }
 percent-encoding = "2"
 encoding_rs = "0.8"
 idna = "1"
-rustls-native-certs = "0.8"
 # Words of Chinese, Japanese, Thai and other scripts written without spaces,
 # for the reader's word selection (the same dictionaries Blitz's text uses).
 icu_segmenter = { version = "2.3", default-features = false, features = ["compiled_data"] }
@@ -55,7 +54,7 @@ peniko = "0.6"
 fontique = { version = "0.12", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "tga", "pnm", "qoi", "hdr"] }
 # Previewing SVG attachments in the reader (display/tools.rs).
-resvg = { version = "0.46", default-features = false, features = ["text", "system-fonts"] }
+resvg = { version = "0.46", default-features = false, features = ["text"] }
 bytemuck = "1"
 chrono = { version = "0.4", features = ["serde"] }
 # Time zones named in calendar invitations (sync/ical.rs).
@@ -81,24 +80,14 @@ gpui-component = "=0.9.1"
 gpui-base = "=0.9.1"
 gpui-component-assets = { package = "gpui-kit-assets", version = "=0.9.1" }
 hkdf = "0.13"
+# Pinal's zero-access key grant (sync/pinal_za.rs, docs/ZERO-ACCESS.md):
+# HPKE (RFC 9180, X25519) opens it, Ed25519 checks the account's signatures.
+hpke = { version = "0.12", default-features = false, features = ["alloc", "x25519"] }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 # SASL sign-in: HMAC for SCRAM and CRAM-MD5, and their hashes.
 hmac = "0.13"
-# Tokio runs mail-auth's DNS lookups (hickory) for checking senders.
-tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
-imap = "2.4"
-# Parses responses that imap 2.4 cannot (CONDSTORE SELECT, Gmail ids, extensions); patched below.
-imap-proto = "=0.10.2"
-# Keyring 4's default features (its `v1` set, left on here) keep keyring 3's
-# stores: Keychain, Credential Manager and the Secret Service, which finds
-# items saved by keyring 3 by service and user.
-keyring = "4"
 # Builds messages (MIME); Picacho speaks SMTP itself (sync/smtp.rs).
-lettre = { version = "0.11", default-features = false, features = ["builder", "hostname"] }
-# Checks DKIM, SPF and DMARC. Pure-Rust crypto, without aws-lc's C build.
-mail-auth = { version = "0.15", default-features = false, features = ["rust-crypto", "dns-hickory", "arc"] }
-# mail-auth's resolver, with DNSSEC validation (ring, already linked) for the
-# separate resolver that checks TLSA, OPENPGPKEY and SMIMEA (sync/auth.rs).
-hickory-resolver = { version = "=0.26.3", features = ["dnssec-ring"] }
+lettre = { version = "0.11", default-features = false, features = ["builder"] }
 # 0.17 and later limit MIME nesting; deeply nested parts used to overflow the stack.
 mailparse = "0.18"
 markdown = "1.0.0"
@@ -120,32 +109,16 @@ mime_guess = "2"
 # The public suffix list: a trusted link site is never a shared suffix such
 # as blogspot.com, whose subdomains belong to different people.
 psl = "2"
-native-tls = "0.2"
-notify-rust = "4.19"
-open = "5"
 pgp = "0.21"
-# S/MIME (manage/smime.rs): PKCS#7 and PKCS#12, from the OpenSSL already
-# linked for native-tls and Proton's push encryption.
-openssl = "0.10"
-# Security keys (manage/hardware.rs) whose private keys never leave them:
-# OpenPGP cards (YubiKey, Nitrokey, Gnuk…) over PC/SC, which sync/pcsc.rs
-# loads from the system when first used (no PC/SC headers needed to
-# build), signing and decrypting with rPGP through openpgp-card-rpgp; and
-# PKCS#11 tokens for S/MIME, whose module (OpenSC, YubiKey's ykcs11, a
-# vendor's) cryptoki loads at run time.
+# OpenPGP cards' protocol (sync/pcsc.rs reaches the cards themselves).
 openpgp-card = "0.7"
 openpgp-card-rpgp = "0.9"
 card-backend = "0.2"
-cryptoki = "0.12"
 secrecy = "0.10"
-libloading = "0.8"
 # Reading a CRL's extensions (its scope: issuing distribution point, delta
 # indicator) and a certificate's distribution points, which the openssl
 # crate doesn't expose (manage/smime/revocation.rs).
 x509-parser = "0.18"
-# Proton Mail without Bridge: Proton's API (SRP sign-in, keys, sync, send),
-# used directly by sync/proton.rs. Its IMAP/SMTP listeners are not started.
-protected_email_bridge = { git = "https://github.com/pinaltech/Protected-Email-Bridge", rev = "24cf050968d127b29f35ffcc3d759a702ee3bd77" }
 webauthn-rs-proto = "=0.6.2"
 # The QR code a phone scans to sign in with its passkey.
 qrcode = { version = "0.14", default-features = false }
@@ -156,11 +129,6 @@ rand08 = { package = "rand", version = "0.8" }
 roxmltree = "0.21"
 # Finds candidate sign-in codes for the local model (Local AI).
 regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "form", "json", "native-tls", "system-proxy"] }
-# The proxy settings reqwest follows (`system-proxy`), read the same way, so
-# email images can tell a corporate proxy from a local address
-# (display/html/resources.rs).
-hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 http = "1"
 # fallible_uint: sizes and counts bind as integers, failing rather than wrapping when too large.
 # SQLCipher rather than plain SQLite, for the optional encrypted database
@@ -185,10 +153,9 @@ unicode-normalization = "0.1"
 url = "2"
 # Removes tracking from links in mail; its rule catalog is in assets/url-sanitize.
 url-sanitize-core = "2.4"
-# Tracking numbers: each carrier's formats and check digits, from the
-# tracking_number_data catalog (see manage/parcels.rs).
-tracking-numbers = "0.1.2"
 uuid = { version = "1", features = ["v4"] }
+# The clock: std's everywhere but the browser, which has none for std.
+web-time = "1"
 zeroize = "1"
 
 [dev-dependencies]
@@ -212,6 +179,24 @@ strip = true
 
 [profile.dev]
 debug = 0
+
+# The browser build (web/build.sh): smaller, since the page downloads it.
+# Not stripped here: wasm-bindgen reads its feature section, then drops names.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = false
+panic = "abort"
+# Trying the browser build (PICACHO_WEB_PROFILE=web-dev web/build.sh):
+# optimized, without the slow whole-program link.
+[profile.web-dev]
+inherits = "web"
+opt-level = 2
+lto = false
+codegen-units = 64
+incremental = true
 
 # The HTML reader parses, lays out and rasterizes on the CPU; unoptimized,
 # one screen of an email takes ~50x longer. Optimize just those crates in
@@ -311,7 +296,95 @@ opt-level = 3
 [build-dependencies]
 embed-resource = "3.0.12"
 
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# Everything that needs a computer of its own: sockets and TLS (IMAP, POP,
+# SMTP, the providers' HTTP APIs), the system's keychain, OpenSSL, security
+# keys, DNS, notifications. The browser build (src/web, web/) has none of it.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# The system's fonts, for emails' text (the browser has none to offer).
+blitz-dom = { version = "=0.3.0-beta.4", default-features = false, features = ["system-fonts"] }
+resvg = { version = "0.46", default-features = false, features = ["system-fonts"] }
+# Message-IDs name this computer.
+lettre = { version = "0.11", default-features = false, features = ["hostname"] }
+# Tracking numbers: each carrier's formats and check digits, from the
+# tracking_number_data catalog (see manage/parcels.rs).
+# Its patterns are PCRE2, a C library.
+tracking-numbers = "0.1.2"
+rustls-native-certs = "0.8"
+# Tokio runs mail-auth's DNS lookups (hickory) for checking senders.
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+imap = "2.4"
+# Parses responses that imap 2.4 cannot (CONDSTORE SELECT, Gmail ids, extensions); patched below.
+imap-proto = "=0.10.2"
+# Keyring 4's default features (its `v1` set, left on here) keep keyring 3's
+# stores: Keychain, Credential Manager and the Secret Service, which finds
+# items saved by keyring 3 by service and user.
+keyring = "4"
+# Checks DKIM, SPF and DMARC. Pure-Rust crypto, without aws-lc's C build.
+mail-auth = { version = "0.15", default-features = false, features = ["rust-crypto", "dns-hickory", "arc"] }
+# mail-auth's resolver, with DNSSEC validation (ring, already linked) for the
+# separate resolver that checks TLSA, OPENPGPKEY and SMIMEA (sync/auth.rs).
+hickory-resolver = { version = "=0.26.3", features = ["dnssec-ring"] }
+native-tls = "0.2"
+notify-rust = "4.19"
+open = "5"
+# S/MIME (manage/smime.rs): PKCS#7 and PKCS#12, from the OpenSSL already
+# linked for native-tls and Proton's push encryption.
+openssl = "0.10"
+# Security keys (manage/hardware.rs) whose private keys never leave them:
+# OpenPGP cards (YubiKey, Nitrokey, Gnuk…) over PC/SC, which sync/pcsc.rs
+# loads from the system when first used (no PC/SC headers needed to
+# build), signing and decrypting with rPGP through openpgp-card-rpgp; and
+# PKCS#11 tokens for S/MIME, whose module (OpenSC, YubiKey's ykcs11, a
+# vendor's) cryptoki loads at run time.
+cryptoki = "0.12"
+libloading = "0.8"
+# Proton Mail without Bridge: Proton's API (SRP sign-in, keys, sync, send),
+# used directly by sync/proton.rs. Its IMAP/SMTP listeners are not started.
+protected_email_bridge = { git = "https://github.com/pinaltech/Protected-Email-Bridge", rev = "24cf050968d127b29f35ffcc3d759a702ee3bd77" }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "form", "json", "native-tls", "system-proxy"] }
+# The proxy settings reqwest follows (`system-proxy`), read the same way, so
+# email images can tell a corporate proxy from a local address
+# (display/html/resources.rs).
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy", "client-proxy-system"] }
+
+# Picacho in the browser (mail.pinal.tech and other sites; see web/README.md):
+# GPUI's web platform (WebGPU, else WebGL 2) with its worker threads, which
+# need the page cross-origin isolated. Mail comes over JMAP through the page's
+# own origin; requests are synchronous XHRs in those workers (src/web/http.rs).
+[target.'cfg(target_family = "wasm")'.dependencies]
+gpui-platform = { package = "gpui-pre-platform", version = "=0.3.12" }
+gpui-web = { package = "gpui-pre-web", version = "=0.3.12" }
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["Window", "Location", "Storage", "Navigator", "Document", "XmlHttpRequest", "XmlHttpRequestResponseType", "Crypto", "Performance", "WorkerGlobalScope", "console"] }
+# std's threads don't exist in the browser (`sys::thread`).
+wasm_thread = "0.3.3"
+chrono = { version = "0.4", features = ["wasmbind"] }
+uuid = { version = "1", features = ["js"] }
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+sys-locale = { version = "0.3.2", features = ["js"] }
+# reqwest's blocking client over synchronous XHRs, and native-tls's types
+# (no sockets in a page). The crate root names them `reqwest` and `native_tls`.
+picacho-web-http = { path = "web/crates/http" }
+picacho-web-tls = { path = "web/crates/tls" }
+# hyper-util's proxy matcher, named `hyper_util`: the browser picks proxies.
+picacho-web-proxy = { path = "web/crates/proxy" }
+# SQLite's clock, randomness and local time from the browser (rusqlite's
+# wasm SQLite leaves them to the app), and the bindings `web::sqlite` uses
+# to give it mutexes and files every thread can share.
+sqlite-wasm-rs = { version = "0.6.3", default-features = false, features = ["wasm-bindgen"] }
+log = "0.4"
+# The tracking-number catalog with Rust's regexes in place of PCRE2's.
+picacho-web-tracking-numbers = { path = "web/crates/tracking" }
+# Only for the types of code that never runs there (resolvers).
+tokio = { version = "1", features = ["rt"] }
+# IMAP's parser and session types, without TLS: they compile, never connect.
+imap = { version = "2.4", default-features = false }
+imap-proto = "=0.10.2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))'.dependencies]
 # Unlike gpui 0.2, the platforms leave text and Linux windowing to features:
 # without `font-kit` macOS draws no text, and without `wayland` or `x11`
 # Linux opens no window.
@@ -529,6 +602,10 @@ gpui-component = { git = "https://github.com/pinaltech/Picacho-Patches", rev = "
 # fix/blitz-table-block-children branch, pinned, until it is merged.
 gpui-pre =  { git = "https://github.com/pinaltech/Picacho-Patches", rev = "0db0bb86e8c667d132e30c2f986ea5791d929122" }
 gpui-pre-wgpu =  { git = "https://github.com/pinaltech/Picacho-Patches", rev = "0db0bb86e8c667d132e30c2f986ea5791d929122" }
+# GPUI's web worker threads without `eval`, which mail.pinal.tech's content
+# security policy refuses (the browser build, web/README.md). On its
+# feat/wasm-thread branch until that is merged.
+wasm_thread = { git = "https://github.com/pinaltech/Picacho-Patches", rev = "521a072a7f231e37f61c87cbe1d71593c8a38b9e" }
 
 # Proton push notifications: Android messaging tokens registered against
 # their Firebase installation (see the folder's README). A [patch] only

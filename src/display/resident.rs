@@ -210,7 +210,7 @@ fn event_loop(
         crate::manage::system_search::spotlight::handle_activities(c"TaoAppDelegateParent", open_result);
     }
     let proxy = event_loop.create_proxy();
-    std::thread::Builder::new()
+    crate::sys::thread::Builder::new()
         .name("picacho-requests".into())
         .spawn(move || {
             while let Some(command) = futures::executor::block_on(requests.next()) {

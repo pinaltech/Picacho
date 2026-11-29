@@ -13,7 +13,8 @@
 //! unlock the key. Nothing here asks for a PIN itself.
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use zeroize::Zeroizing;
 
 /// How long an unused PIN is kept.
@@ -286,7 +287,7 @@ mod tests {
     fn security_keys_are_listed_once_per_key_and_removed() {
         use crate::manage::backend::Backend;
         use crate::manage::openpgp::{card::CardKey, test_key};
-        let dir = std::env::temp_dir().join(format!("picacho-hardware-{}", uuid::Uuid::new_v4().simple()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-hardware-{}", uuid::Uuid::new_v4().simple()));
         let keys: std::sync::Arc<crate::manage::vault::MemoryKeys> = std::sync::Arc::default();
         let store = crate::manage::store::Store::open_with_keys(&dir, keys).unwrap();
         let b = Backend::new(std::sync::Arc::new(store));
@@ -312,6 +313,6 @@ mod tests {
         assert!(b.keyring().own_key("ana@example.org").is_none(), "nothing secret is kept");
         b.remove_security_key(&listed[0].id).unwrap();
         assert!(b.security_keys().is_empty());
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 }

@@ -10,10 +10,11 @@ use blitz_traits::events::{
 };
 use futures::channel::mpsc::UnboundedSender;
 use std::sync::Arc;
+use web_time::Instant;
 use std::{
     collections::BTreeMap,
     sync::{atomic::Ordering, mpsc},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The side, in device pixels, of the textures GPUI's image atlas makes.
@@ -240,7 +241,7 @@ pub fn spawn(
     out: UnboundedSender<Update>,
 ) -> mpsc::Sender<Command> {
     let (tx, rx) = mpsc::channel();
-    let _ = std::thread::Builder::new()
+    let _ = crate::sys::thread::Builder::new()
         .name("picacho-html".into())
         .spawn(move || {
             // A renderer panic on some email must not leave its view waiting

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::sync::Mutex as M;
 
 fn backend() -> Result<(Backend, std::path::PathBuf)> {
-    let path = std::env::temp_dir().join(format!("picacho-tasks-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("picacho-tasks-{}", uuid::Uuid::new_v4()));
     let mut b = Backend::new(Arc::new(Store::open(&path)?));
     b.test_secret = Some(Secret {
         password: "secret".into(),
@@ -160,7 +160,7 @@ fn google_tasks_are_a_source_of_tasks_alone() -> Result<()> {
     assert!(b.calendar_tasks().is_empty() && b.task_list_choices().is_empty());
     assert!(b.default_task_list().is_none(), "its list is gone");
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -297,7 +297,7 @@ fn what_google_doesnt_keep_is_kept_here_and_moves_with_the_task() -> Result<()> 
     assert_eq!(done[0].event.summary, "Charts");
     assert_eq!(done[0].event.categories, ["work"], "with what's kept here");
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -362,7 +362,7 @@ fn to_do(tasks: Arc<M<Vec<Value>>>) -> test_server::Server {
 /// time a task is due are kept here.
 #[test]
 fn to_do_steps_are_subtasks() -> Result<()> {
-    let path = std::env::temp_dir().join(format!("picacho-todo-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("picacho-todo-{}", uuid::Uuid::new_v4()));
     let tasks = Arc::new(M::new(vec![json!({
         "id": "t1", "title": "Report", "status": "notStarted", "importance": "normal",
         "checklistItems": [{"id": "s1", "displayName": "Draft", "isChecked": false}, {"id": "s0", "displayName": "Outline", "isChecked": true}],
@@ -412,6 +412,6 @@ fn to_do_steps_are_subtasks() -> Result<()> {
     b.complete_task("t1", true)?;
     assert!(!b.calendar_tasks().iter().any(|t| t.event.parent == "t1"));
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

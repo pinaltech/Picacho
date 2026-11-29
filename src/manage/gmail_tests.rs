@@ -6,7 +6,7 @@ use crate::sync::gmail::tests::{Fake, serve};
 /// A backend signed in with a token the fake takes, and a Gmail account
 /// that uses the API at the fake's address.
 fn setup(port: u16) -> Result<(Backend, Account, std::path::PathBuf)> {
-    let path = std::env::temp_dir().join(format!("picacho-gmail-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("picacho-gmail-{}", uuid::Uuid::new_v4()));
     let mut b = Backend::new(Arc::new(Store::open(&path)?));
     b.test_secret = Some(Secret {
         access_token: "token".into(),
@@ -158,7 +158,7 @@ fn gmail_api_accounts_read_change_and_send_without_imap() -> Result<()> {
     let error = b.with_imap(&a, |_| Ok(())).unwrap_err();
     assert!(error.to_string().contains("API"), "{error}");
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -174,14 +174,14 @@ fn new_gmail_mail_is_noticed_without_push() -> Result<()> {
         let _ = tell.send(m);
     });
     // Its first answer is where it starts from.
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    crate::sys::thread::sleep(std::time::Duration::from_millis(300));
     assert!(heard.try_recv().is_err(), "nothing changed yet");
     fake.lock().unwrap().add("Fresh", &["INBOX", "UNREAD"], 0);
     let m = heard.recv_timeout(std::time::Duration::from_secs(5)).expect("noticed");
     assert_eq!(m, Mailbox::Standard(Folder::Inbox));
     b.stop_watching(&a.id);
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -210,7 +210,7 @@ fn switching_forgets_mail_and_keeps_drafts() -> Result<()> {
     // Listed again, the new way.
     assert_eq!(b.sync(&a, Folder::Inbox, 50)?.len(), 1);
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -248,7 +248,7 @@ fn gmails_categories_sort_the_inbox() -> Result<()> {
     let sale = b.store.message(&gmail::row_id(&a, &sale))?.unwrap();
     assert!(sale.labels().is_empty());
     drop(b);
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }
 
@@ -304,7 +304,7 @@ fn gmail_follow_ups_find_replies_and_share_through_a_note() -> Result<()> {
     let ids: Vec<String> = b2.follow_ups(&a2.id).into_iter().map(|f| f.message_id).collect();
     assert_eq!(ids, ["<later@example.com>"]);
     drop((b, b2));
-    let _ = std::fs::remove_dir_all(path);
-    let _ = std::fs::remove_dir_all(path2);
+    let _ = crate::sys::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path2);
     Ok(())
 }

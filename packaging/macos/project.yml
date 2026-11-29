@@ -42,7 +42,7 @@ targets:
       base:
         PRODUCT_NAME: PicachoWidgets
         PRODUCT_BUNDLE_IDENTIFIER: $(PICACHO_BUNDLE_ID).widgets
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.2.0
         CURRENT_PROJECT_VERSION: 1
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: YES

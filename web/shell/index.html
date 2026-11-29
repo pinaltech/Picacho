@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Picacho</title>
+<link rel="icon" href="picacho/icon.png">
+<link rel="stylesheet" href="picacho/shell.css">
+<!-- host.js describes the site Picacho runs in (name, branding, help, sign-in);
+     glue.js is what Picacho does in the page outside its canvas. -->
+<script src="host.js"></script>
+<script src="picacho/glue.js"></script>
+<script type="module" src="picacho/boot.js"></script>
+</head>
+<body>
+<main id="picacho-loading" aria-live="polite">
+	<div class="picacho-loading-card">
+		<img class="picacho-loading-icon" src="picacho/icon.png" alt="" width="96" height="96">
+		<h1 id="picacho-loading-title">Starting Picacho</h1>
+		<div class="picacho-progress" role="progressbar" aria-label="Starting Picacho" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+		<p id="picacho-loading-detail">&nbsp;</p>
+	</div>
+</main>
+</body>
+</html>

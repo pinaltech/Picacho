@@ -48,7 +48,7 @@ fn dovecot_matches_independent_imap_and_pop_clients() -> Result<()> {
     let mut line = String::new();
     BufReader::new(server.0.stdout.take().unwrap()).read_line(&mut line)?;
     let config: serde_json::Value = serde_json::from_str(&line)?;
-    let cert = std::fs::read(
+    let cert = crate::sys::fs::read(
         config["certificate"]
             .as_str()
             .context("Missing test certificate")?,
@@ -111,6 +111,6 @@ fn dovecot_matches_independent_imap_and_pop_clients() -> Result<()> {
     assert_eq!(b.sync(&a, Folder::Archive, 300)?.len(), 1);
     assert_eq!(observe(&config)?["imap"].as_array().unwrap().len(), 2);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

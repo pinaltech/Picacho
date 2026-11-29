@@ -1,0 +1,13 @@
+[package]
+name = "picacho-web-proxy"
+version = "0.1.0"
+edition = "2024"
+description = "hyper-util's proxy matcher for Picacho in the browser, where the browser picks proxies"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+http = "1"

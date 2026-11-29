@@ -168,7 +168,7 @@ pub(super) struct Composer {
     from_open: bool,
     /// When a press outside closed the From menu: the same press on its
     /// button must not open it again.
-    from_closed: Option<std::time::Instant>,
+    from_closed: Option<web_time::Instant>,
     /// Narrows a long From menu.
     from_filter: Entity<InputState>,
     /// Send Later's menu is open.
@@ -2702,7 +2702,7 @@ impl Composer {
             .flex_col()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.from_open = false;
-                this.from_closed = Some(std::time::Instant::now());
+                this.from_closed = Some(web_time::Instant::now());
                 cx.notify();
             }))
             .when(self.aliases.len() > FROM_FILTER_AT, |d| {
@@ -3591,7 +3591,7 @@ impl Render for ComposeWindow {
             .on_action(move |_: &CloseWindow, _, cx| {
                 composer.update(cx, |_, cx| cx.emit(ComposerEvent::Close))
             })
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             .child(self.composer.clone())
             .into_any_element()
@@ -3618,7 +3618,7 @@ fn draft_writes() -> &'static DraftWrites {
     static WRITES: std::sync::OnceLock<DraftWrites> = std::sync::OnceLock::new();
     WRITES.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
-        let started = std::thread::Builder::new()
+        let started = crate::sys::thread::Builder::new()
             .name("picacho-draft-writes".into())
             .spawn(move || {
                 for write in receiver {
@@ -3725,14 +3725,14 @@ mod draft_write_tests {
             let done = done.clone();
             queue_on_thread(move || {
                 // The first ones slowest: they still land first.
-                std::thread::sleep(Duration::from_millis(if i < 3 { 30 } else { 0 }));
+                crate::sys::thread::sleep(Duration::from_millis(if i < 3 { 30 } else { 0 }));
                 done.lock().unwrap().push(i);
             });
         }
         assert!(wait_on_thread(Some(Duration::from_secs(10))));
         assert_eq!(*done.lock().unwrap(), (0..50).collect::<Vec<_>>());
         // A write that takes longer than the wait: it stops waiting.
-        queue_on_thread(|| std::thread::sleep(Duration::from_millis(300)));
+        queue_on_thread(|| crate::sys::thread::sleep(Duration::from_millis(300)));
         assert!(!wait_on_thread(Some(Duration::from_millis(20))));
         assert!(wait_on_thread(None));
     }

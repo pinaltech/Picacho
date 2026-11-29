@@ -1939,3 +1939,5 @@ sync-proton-aliases-proton-didnt-give-a-reverse-alias = Proton didn't give an ad
 sync-sieve-smaller-than-kb = Smaller than (KB)
 
 sync-sieve-has-attachments = Has attachments
+sync-oauth-pinal-mail-keys-couldnt-be-checked = Pinal Mail’s keys couldn’t be checked. Sign in again; if it keeps happening, sign out of Pinal in your browser first.
+sync-oauth-pinal-handed-over-keys-for-another = Pinal handed over keys for another account. Sign in again with the account whose mail this is.

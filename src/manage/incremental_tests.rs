@@ -45,17 +45,17 @@ fn raw(uid: u32) -> String {
 fn serve(
     world: Arc<StdMutex<World>>,
     stop: Arc<AtomicBool>,
-) -> Result<(Vec<u8>, u16, std::thread::JoinHandle<()>)> {
+) -> Result<(Vec<u8>, u16, crate::sys::thread::JoinHandle<()>)> {
     let (cert, acceptor) = tls_fixture()?;
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
-    let thread = std::thread::spawn(move || {
+    let thread = crate::sys::thread::spawn(move || {
         while !stop.load(Ordering::Relaxed) {
             let socket = match listener.accept() {
                 Ok((socket, _)) => socket,
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(5));
+                    crate::sys::thread::sleep(Duration::from_millis(5));
                     continue;
                 }
                 Err(e) => panic!("{e}"),
@@ -332,7 +332,7 @@ fn later_checks_ask_only_for_what_changed() -> Result<()> {
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     result
 }
 
@@ -405,7 +405,7 @@ fn placeholders_fill_on_demand_and_gmail_mail_downloads_once() -> Result<()> {
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     result
 }
 
@@ -448,7 +448,7 @@ fn server_limits_pause_background_work() -> Result<()> {
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     result
 }
 
@@ -490,7 +490,7 @@ fn a_relaunch_lists_a_mailbox_in_the_same_order_as_after_sync() -> Result<()> {
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     result
 }
 
@@ -539,6 +539,6 @@ fn qresync_names_the_known_uids_and_applies_what_changed() -> Result<()> {
     stop.store(true, Ordering::Relaxed);
     server.join().unwrap();
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     result
 }

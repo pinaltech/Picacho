@@ -2,13 +2,28 @@
 // window. Debug builds keep the console for their output.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+// In the browser, reqwest's blocking client is synchronous XHRs and TLS is
+// the browser's (web/crates).
+#[cfg(target_family = "wasm")]
+extern crate picacho_web_http as reqwest;
+#[cfg(target_family = "wasm")]
+extern crate picacho_web_tls as native_tls;
+#[cfg(target_family = "wasm")]
+extern crate picacho_web_proxy as hyper_util;
+#[cfg(target_family = "wasm")]
+extern crate picacho_web_tracking_numbers as tracking_numbers;
+
 // First: `t!` (the interface's text) is for every module after it.
 #[macro_use]
 mod i18n;
+mod sys;
 mod display;
 mod manage;
 mod sync;
+#[cfg(target_family = "wasm")]
+mod web;
 
+#[cfg(not(target_family = "wasm"))]
 fn main() -> anyhow::Result<()> {
     // Before any other thread starts. The background process (see below)
     // keeps fewer of the allocator's arenas than the window's.
@@ -79,7 +94,7 @@ fn main() -> anyhow::Result<()> {
                     && !path.exists()
                     && old.data_dir().exists()
                 {
-                    let _ = std::fs::rename(old.data_dir(), &path);
+                    let _ = crate::sys::fs::rename(old.data_dir(), &path);
                 }
             }
             path
@@ -113,4 +128,11 @@ fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// In a web page: GPUI's web platform, the page's own origin and storage
+/// (see `web`).
+#[cfg(target_family = "wasm")]
+fn main() {
+    web::page::start();
 }

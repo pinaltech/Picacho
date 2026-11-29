@@ -70,21 +70,21 @@ pub fn key_problem(error: &anyhow::Error) -> Option<KeyProblem> {
 pub fn move_aside(dir: &Path) -> Result<std::path::PathBuf> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let aside = dir.join(format!("{DATABASE_FILE}.unreadable-{stamp}"));
-    std::fs::rename(dir.join(DATABASE_FILE), &aside)
+    crate::sys::fs::rename(dir.join(DATABASE_FILE), &aside)
         .with_context(|| t!("manage-vault-couldnt-move-the-unreadable-database-aside"))?;
     for suffix in ["-wal", "-shm"] {
         let from = dir.join(format!("{DATABASE_FILE}{suffix}"));
         if from.exists() {
             let mut to = aside.clone().into_os_string();
             to.push(suffix);
-            std::fs::rename(&from, std::path::PathBuf::from(to))?;
+            crate::sys::fs::rename(&from, std::path::PathBuf::from(to))?;
         }
     }
     let name = dir.join(KEY_NAME_FILE);
     if name.exists() {
         let mut to = aside.clone().into_os_string();
         to.push(".keychain");
-        std::fs::rename(&name, std::path::PathBuf::from(to))?;
+        crate::sys::fs::rename(&name, std::path::PathBuf::from(to))?;
     }
     Ok(aside)
 }
@@ -197,7 +197,7 @@ impl KeyStore for MemoryKeys {
 /// new, plain one.
 pub fn is_encrypted(file: &Path) -> Result<bool> {
     let mut header = [0u8; 16];
-    let mut f = match std::fs::File::open(file) {
+    let mut f = match crate::sys::fs::File::open(file) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(e).with_context(|| t!("manage-vault-couldnt-read-the-local-database")),
@@ -215,7 +215,7 @@ pub fn is_encrypted(file: &Path) -> Result<bool> {
 /// The name of the keychain entry with the key of the database in `dir`,
 /// if one was made.
 fn key_name(dir: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(dir.join(KEY_NAME_FILE)) {
+    match crate::sys::fs::read_to_string(dir.join(KEY_NAME_FILE)) {
         Ok(name) if !name.trim().is_empty() => Ok(Some(name.trim().to_owned())),
         Ok(_) => Ok(None),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -231,8 +231,8 @@ pub fn key_name_or_new(dir: &Path) -> Result<String> {
     }
     let name = format!("database-key:{}", uuid::Uuid::new_v4());
     let tmp = dir.join(format!("{KEY_NAME_FILE}.tmp"));
-    std::fs::write(&tmp, &name)?;
-    std::fs::rename(&tmp, dir.join(KEY_NAME_FILE))?;
+    crate::sys::fs::write(&tmp, &name)?;
+    crate::sys::fs::rename(&tmp, dir.join(KEY_NAME_FILE))?;
     Ok(name)
 }
 
@@ -312,23 +312,23 @@ mod tests {
 
     #[test]
     fn a_plain_database_is_told_from_an_encrypted_one() {
-        let dir = std::env::temp_dir().join(format!("picacho-vault-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-vault-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("x");
         assert!(!is_encrypted(&file).unwrap(), "missing");
-        std::fs::write(&file, b"").unwrap();
+        crate::sys::fs::write(&file, b"").unwrap();
         assert!(!is_encrypted(&file).unwrap(), "empty");
-        std::fs::write(&file, b"SQLite format 3\0and more").unwrap();
+        crate::sys::fs::write(&file, b"SQLite format 3\0and more").unwrap();
         assert!(!is_encrypted(&file).unwrap());
-        std::fs::write(&file, [7u8; 64]).unwrap();
+        crate::sys::fs::write(&file, [7u8; 64]).unwrap();
         assert!(is_encrypted(&file).unwrap());
-        std::fs::remove_dir_all(dir).unwrap();
+        crate::sys::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn a_key_is_kept_under_a_name_written_beside_the_database() {
-        let dir = std::env::temp_dir().join(format!("picacho-vault-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-vault-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let keys = MemoryKeys::default();
         assert_eq!(
             key_problem(&load_key(&dir, &keys).unwrap_err()),
@@ -336,7 +336,7 @@ mod tests {
         );
         let key = DatabaseKey::random();
         save_key(&dir, &keys, &key).unwrap();
-        let name = std::fs::read_to_string(dir.join(KEY_NAME_FILE)).unwrap();
+        let name = crate::sys::fs::read_to_string(dir.join(KEY_NAME_FILE)).unwrap();
         assert!(name.starts_with("database-key:"));
         assert_eq!(*load_key(&dir, &keys).unwrap().0, *key.0);
         // The same name the next time.
@@ -351,6 +351,6 @@ mod tests {
             key_problem(&load_key(&dir, &keys).unwrap_err()),
             Some(KeyProblem::Wrong)
         );
-        std::fs::remove_dir_all(dir).unwrap();
+        crate::sys::fs::remove_dir_all(dir).unwrap();
     }
 }

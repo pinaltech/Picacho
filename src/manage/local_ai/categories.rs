@@ -574,7 +574,7 @@ mod tests {
     fn matches_the_training_code() {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/categories/parity.json");
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(text) = crate::sys::fs::read_to_string(&path) else {
             eprintln!(
                 "skipping: {} isn't there (run models/categories/train.py)",
                 path.display()
@@ -632,7 +632,7 @@ mod tests {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/categories/eval.json");
         let cases: Vec<serde_json::Value> =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            serde_json::from_str(&crate::sys::fs::read_to_string(path).unwrap()).unwrap();
         let ai = Ai::new(model, Learned::default());
         let (mut right, mut people, mut people_kept) = (0, 0, 0);
         // By language: (right, all) of people's mail and of the rest.

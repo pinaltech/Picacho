@@ -70,10 +70,10 @@ fn serve(
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let answer = Arc::new(answer);
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         for socket in listener.incoming().flatten() {
             let (acceptor, answer) = (acceptor.clone(), answer.clone());
-            std::thread::spawn(move || {
+            crate::sys::thread::spawn(move || {
                 socket
                     .set_read_timeout(Some(std::time::Duration::from_secs(20)))
                     .unwrap();
@@ -233,6 +233,6 @@ fn sso_through_saml_signs_in_to_imap_pop3_and_smtp_and_renews() -> Result<()> {
         ]
     );
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

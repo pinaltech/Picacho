@@ -661,8 +661,8 @@ impl Backend {
             .collect();
         all.extend(cards);
         self.save_contacts(&all)?;
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         self.set_card_pref(SYNCED, &now.to_string())?;
         Ok(count)
@@ -814,10 +814,10 @@ impl Backend {
             // Address books are megabytes at most (photos included): a file
             // past this isn't one, and isn't read into memory whole.
             ensure!(
-                std::fs::metadata(path)?.len() <= 256 * 1024 * 1024,
+                crate::sys::fs::metadata(path)?.len() <= 256 * 1024 * 1024,
                 t!("manage-contacts-is-too-large-to-be-an", path = path.display())
             );
-            let bytes = std::fs::read(path)?;
+            let bytes = crate::sys::fs::read(path)?;
             added.extend(
                 carddav::parse_vcards(&String::from_utf8_lossy(&bytes))
                     .into_iter()
@@ -855,7 +855,7 @@ impl Backend {
     /// Writes every card to one vCard file.
     pub fn export_contacts(&self, path: &std::path::Path) -> Result<usize> {
         let cards = self.contacts();
-        std::fs::write(path, carddav::write_vcards(&cards))?;
+        crate::sys::fs::write(path, carddav::write_vcards(&cards))?;
         Ok(cards.len())
     }
     /// Forgets the contacts kept on this computer (the server's stay).
@@ -894,10 +894,10 @@ mod tests {
 
     #[test]
     fn imported_added_and_server_cards_are_kept_apart() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-contacts-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-contacts-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(Store::open(&path)?));
         let file = path.join("people.vcf");
-        std::fs::write(
+        crate::sys::fs::write(
             &file,
             "BEGIN:VCARD\nFN:Ana\nEMAIL:ana@example.org\nEMAIL:ANA@example.org\nUID:a\nEND:VCARD\n",
         )?;
@@ -947,7 +947,7 @@ mod tests {
         b.clear_imported_contacts()?;
         assert!(b.contacts().is_empty());
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 }

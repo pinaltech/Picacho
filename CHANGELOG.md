@@ -11,6 +11,8 @@ same version in `Cargo.toml`.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Added
 
 - Mail in the system's search (Settings → Privacy, off by default): **Show

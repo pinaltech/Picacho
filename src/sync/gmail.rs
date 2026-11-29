@@ -351,7 +351,7 @@ impl Session {
                 break;
             }
             if attempt > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(800 * attempt as u64));
+                crate::sys::thread::sleep(std::time::Duration::from_millis(800 * attempt as u64));
             }
             let boundary = format!("batch_{}", uuid::Uuid::new_v4().simple());
             let mut body = String::new();

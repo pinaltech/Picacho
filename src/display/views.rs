@@ -119,7 +119,7 @@ pub(super) fn on_list_thread<T: Send + 'static>(
     });
     let lists = LISTS.get_or_init(|| {
         let (jobs, queue) = std::sync::mpsc::channel::<Job>();
-        let _ = std::thread::Builder::new()
+        let _ = crate::sys::thread::Builder::new()
             .name("picacho-lists".into())
             .spawn(move || {
                 for job in queue {
@@ -1192,7 +1192,7 @@ impl MailApp {
             return;
         }
         self.fwd_refreshed
-            .insert(id.clone(), std::time::Instant::now());
+            .insert(id.clone(), web_time::Instant::now());
         self.task(
             cx,
             move |b| fwd::refresh(&b, &account),
@@ -1234,7 +1234,7 @@ impl MailApp {
         if cfg!(test) {
             return;
         }
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         let due: Vec<String> = self
             .forwarding
             .iter()

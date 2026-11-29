@@ -198,7 +198,7 @@ impl Render for AppPrompt {
             .items_center()
             .justify_center()
             .p(px(16.))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .child(panel.with_animation(
                 "prompt-enter",
                 Animation::new(Duration::from_millis(180)).with_easing(|t| 1. - (1. - t).powi(3)),

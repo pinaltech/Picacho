@@ -92,7 +92,7 @@ mod imp {
         if on {
             desktop::write_if_changed(&path, entry(dir)?.as_bytes())
         } else {
-            match std::fs::remove_file(&path) {
+            match crate::sys::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
                 _ => Ok(()),
             }
@@ -194,15 +194,15 @@ mod imp {
     }
 
     fn write_if_changed(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-        if std::fs::read(path).is_ok_and(|old| old == bytes) {
+        if crate::sys::fs::read(path).is_ok_and(|old| old == bytes) {
             return Ok(());
         }
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            crate::sys::fs::create_dir_all(parent)?;
         }
         let partial = path.with_extension("partial");
-        std::fs::write(&partial, bytes)?;
-        std::fs::rename(&partial, path)
+        crate::sys::fs::write(&partial, bytes)?;
+        crate::sys::fs::rename(&partial, path)
     }
 
     pub(super) fn set(dir: &Path, on: bool) -> std::io::Result<()> {
@@ -210,7 +210,7 @@ mod imp {
         if on {
             write_if_changed(&path, agent(dir)?.as_bytes())
         } else {
-            match std::fs::remove_file(&path) {
+            match crate::sys::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
                 _ => Ok(()),
             }

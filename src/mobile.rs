@@ -7,6 +7,7 @@
 // First: `t!` (the interface's text) is for every module after it.
 #[macro_use]
 mod i18n;
+mod sys;
 mod display;
 mod manage;
 mod sync;

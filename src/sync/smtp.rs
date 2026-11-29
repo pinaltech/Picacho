@@ -2674,13 +2674,13 @@ mod tests {
 
     /// A formatted draft with its attachments in a fresh folder.
     fn with_files(files: &[(&str, &[u8])]) -> (std::path::PathBuf, Vec<std::path::PathBuf>) {
-        let dir = std::env::temp_dir().join(format!("picacho-inline-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::sys::temp_dir().join(format!("picacho-inline-{}", uuid::Uuid::new_v4()));
+        crate::sys::fs::create_dir_all(&dir).unwrap();
         let paths = files
             .iter()
             .map(|(name, bytes)| {
                 let path = dir.join(name);
-                std::fs::write(&path, bytes).unwrap();
+                crate::sys::fs::write(&path, bytes).unwrap();
                 path
             })
             .collect();
@@ -2731,7 +2731,7 @@ mod tests {
         assert!(!html.contains("src=\"file:") && !html.contains("Pasted image.png"), "{html}");
         let plain = alternative.subparts[0].get_body()?;
         assert!(plain.contains("Pasted image") && !plain.contains("<file:"), "{plain}");
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
 
@@ -2764,7 +2764,7 @@ mod tests {
             html_body_with("![web](https://example.com/a.png)", &InlineImages::default()),
             html_body("![web](https://example.com/a.png)")
         );
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
 
@@ -2793,7 +2793,7 @@ mod tests {
         );
         assert_eq!(parsed.subparts[0].subparts[0].get_body()?, flowed(&d.body));
         assert_eq!(parsed.subparts[1].get_content_disposition().disposition, mailparse::DispositionType::Attachment);
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
 
@@ -3129,7 +3129,7 @@ mod tests {
         assert!(first.starts_with('<') && first.ends_with("@example.com>"), "{first}");
         assert_ne!(first, second);
         assert_eq!(first.len(), "<@example.com>".len() + 32);
-        let host = std::fs::read_to_string("/etc/hostname").unwrap_or_default();
+        let host = crate::sys::fs::read_to_string("/etc/hostname").unwrap_or_default();
         if !host.trim().is_empty() {
             assert!(!first.contains(host.trim()), "{first}");
         }

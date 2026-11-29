@@ -89,7 +89,7 @@ pub(super) struct Mobile {
     /// swipes the row is decided by its first movement.
     pub(super) pan: Option<String>,
     /// When the last swipe ended; its fling must not start another.
-    pub(super) swipe_ended: Option<std::time::Instant>,
+    pub(super) swipe_ended: Option<web_time::Instant>,
     /// How far the row being swiped must go for letting go to act (see
     /// `list::swipe_reach`).
     pub(super) swipe_reach: f32,
@@ -100,7 +100,7 @@ pub(super) struct Mobile {
     pub(super) pull_armed: bool,
     /// A pull let go of past the point: since when its box has said
     /// Refreshing. It hides once mail is no longer being checked.
-    pub(super) refreshing: Option<std::time::Instant>,
+    pub(super) refreshing: Option<web_time::Instant>,
     /// The pull box going back up out of sight: where it starts, and its
     /// animation's key.
     pub(super) pull_hide: Option<(f32, u64)>,
@@ -136,7 +136,7 @@ pub(super) struct Mobile {
     /// A pan from the leading edge on a wide screen, where the screen
     /// doesn't follow the finger: how far it has gone.
     pub(super) split_edge: Option<f32>,
-    pub(super) slide_at: Option<std::time::Instant>,
+    pub(super) slide_at: Option<web_time::Instant>,
     /// A pan that started at the leading edge and hasn't moved yet.
     pub(super) edge_pending: bool,
     /// How far the screen has been dragged from the leading edge to go back.
@@ -147,7 +147,7 @@ pub(super) struct Mobile {
     /// The back drag's speed (points a second) and when it last moved,
     /// to tell a flick from a slow drag.
     pub(super) back_flick: f32,
-    pub(super) back_moved: Option<std::time::Instant>,
+    pub(super) back_moved: Option<web_time::Instant>,
     pub(super) mailboxes_scroll: ScrollHandle,
     pub(super) settings_scroll: ScrollHandle,
     pub(super) sheet_scroll: ScrollHandle,
@@ -486,7 +486,7 @@ impl MailApp {
             .overflow_hidden()
             .bg(rgb(c.bg))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(16.))
             .map(|d| self.app_actions(d, cx))
             .on_back_gesture(
@@ -826,7 +826,7 @@ impl MailApp {
                 if let Some(x) = &mut self.mobile.back_drag {
                     *x = (*x + dx).clamp(0., width);
                 }
-                let now = std::time::Instant::now();
+                let now = web_time::Instant::now();
                 let dt = self
                     .mobile
                     .back_moved
@@ -868,7 +868,7 @@ impl MailApp {
             self.mobile.swipe = None;
             self.mobile.back_drag = Some(dx);
             self.mobile.back_flick = 0.;
-            self.mobile.back_moved = Some(std::time::Instant::now());
+            self.mobile.back_moved = Some(web_time::Instant::now());
             cx.notify();
         }
     }
@@ -991,7 +991,7 @@ impl MailApp {
         self.mobile.reorder_drag = None;
         self.mobile.push_anim += 1;
         self.mobile.slide = Slide::Push;
-        self.mobile.slide_at = Some(std::time::Instant::now());
+        self.mobile.slide_at = Some(web_time::Instant::now());
         let key = self.mobile.push_anim;
         // Once it has slid in, the screen it covers is no longer drawn.
         cx.spawn(async move |this, cx| {

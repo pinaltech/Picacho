@@ -1,0 +1,196 @@
+/* Picacho's page around its canvas: the loading screen and its errors. */
+:root {
+	--picacho-bg: #eef0f3;
+	--picacho-card: #f8f9fb;
+	--picacho-text: #1d232c;
+	--picacho-muted: #667283;
+	--picacho-line: #d9dde4;
+	--picacho-track: #dde1e7;
+	--picacho-accent: #18b965;
+	--picacho-accent-2: #008d77;
+	--picacho-danger: #c8463d;
+	color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--picacho-bg: #1c1f26;
+		--picacho-card: #2a2f39;
+		--picacho-text: #e8ecf2;
+		--picacho-muted: #a9b3c4;
+		--picacho-line: #3a404c;
+		--picacho-track: #333944;
+		--picacho-danger: #ff8a80;
+		color-scheme: dark;
+	}
+}
+:root[data-theme='dark'] {
+	--picacho-bg: #1c1f26;
+	--picacho-card: #2a2f39;
+	--picacho-text: #e8ecf2;
+	--picacho-muted: #a9b3c4;
+	--picacho-line: #3a404c;
+	--picacho-track: #333944;
+	--picacho-danger: #ff8a80;
+	color-scheme: dark;
+}
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--picacho-bg); }
+body {
+	font: 14px/1.5 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	color: var(--picacho-text);
+	-webkit-font-smoothing: antialiased;
+}
+canvas { display: block; }
+[hidden] { display: none !important; }
+
+#picacho-loading {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: grid;
+	place-items: center;
+	padding: 24px 16px;
+	overflow-y: auto;
+	background: var(--picacho-bg);
+	transition: opacity 260ms ease;
+}
+#picacho-loading.done { opacity: 0; pointer-events: none; }
+.picacho-loading-card {
+	width: min(100%, 460px);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	animation: picacho-rise 420ms cubic-bezier(.2, .8, .2, 1) both;
+}
+.picacho-loading-icon {
+	width: 96px;
+	height: 96px;
+	margin-bottom: 22px;
+	border-radius: 22px;
+	filter: drop-shadow(0 10px 24px rgb(0 61 64 / .16));
+}
+#picacho-loading h1 {
+	margin: 0;
+	font-size: 19px;
+	font-weight: 640;
+	letter-spacing: -.01em;
+}
+.picacho-progress {
+	position: relative;
+	width: 220px;
+	height: 6px;
+	margin-top: 18px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--picacho-track);
+}
+.picacho-progress span {
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 0;
+	border-radius: inherit;
+	background: linear-gradient(90deg, var(--picacho-accent), var(--picacho-accent-2));
+	transition: width 200ms ease;
+}
+/* While the size is unknown (compiling, starting): a sweeping bar. */
+.picacho-progress.indeterminate span {
+	width: 38%;
+	animation: picacho-sweep 1.1s ease-in-out infinite;
+}
+#picacho-loading-detail {
+	min-height: 1.5em;
+	margin: 10px 0 0;
+	font-size: 12.5px;
+	color: var(--picacho-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A failure: the message replaces the progress bar. */
+#picacho-loading.failed h1 { font-size: 20px; }
+.picacho-error {
+	margin: 14px 0 0;
+	max-width: 400px;
+	font-size: 14px;
+	color: var(--picacho-muted);
+	text-wrap: pretty;
+}
+.picacho-error-code {
+	margin-top: 10px;
+	padding: 6px 10px;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	border-radius: 8px;
+	font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+	color: var(--picacho-muted);
+	background: var(--picacho-track);
+}
+.picacho-browsers {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+	margin: 22px 0 0;
+	padding: 0;
+	list-style: none;
+}
+.picacho-browsers a {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	width: 92px;
+	padding: 14px 6px 12px;
+	border-radius: 16px;
+	font-size: 12.5px;
+	font-weight: 560;
+	color: var(--picacho-text);
+	text-decoration: none;
+	background: var(--picacho-card);
+	box-shadow: 0 0 0 1px var(--picacho-line);
+	transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.picacho-browsers a:hover, .picacho-browsers a:focus-visible {
+	transform: translateY(-2px);
+	box-shadow: 0 0 0 1px var(--picacho-line), 0 10px 22px -12px rgb(0 0 0 / .35);
+	outline: none;
+}
+.picacho-browsers img { width: 40px; height: 40px; }
+.picacho-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+	margin-top: 22px;
+}
+.picacho-actions a, .picacho-actions button {
+	display: inline-flex;
+	align-items: center;
+	height: 36px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 999px;
+	font: inherit;
+	font-size: 13.5px;
+	font-weight: 580;
+	text-decoration: none;
+	cursor: pointer;
+	color: var(--picacho-text);
+	background: var(--picacho-card);
+	box-shadow: 0 0 0 1px var(--picacho-line);
+}
+.picacho-actions .primary {
+	color: #fff;
+	background: linear-gradient(135deg, var(--picacho-accent), var(--picacho-accent-2));
+	box-shadow: none;
+}
+
+@keyframes picacho-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes picacho-sweep {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(270%); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.picacho-loading-card { animation: none; }
+	.picacho-progress.indeterminate span { animation-duration: 3s; }
+}

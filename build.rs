@@ -15,6 +15,10 @@ const WEBAUTHN: &[&str] = &[
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("wasm") {
+        web_icons();
+        return;
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -176,4 +180,69 @@ fn short_import(dll: &str, function: &str, machine: u16) -> Vec<u8> {
     data.extend((4u16 << 2).to_le_bytes());
     data.extend(strings);
     data
+}
+
+/// The browser build: gpui-kit-assets downloads its icons one by one there,
+/// so the ones gpui-component draws by default and the ones Picacho names
+/// (`IconName::…`) are built in instead (`display/assets.rs`).
+fn web_icons() {
+    use std::collections::BTreeSet;
+    use std::fmt::Write as _;
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("web_icons.rs");
+    let Some(dir) = std::env::var_os("DEP_GPUI_KIT_DEFAULT_ICONS_ICONS_DIR") else {
+        std::fs::write(&out, "fn web_icon(_: &str) -> Option<&'static [u8]> { None }\n").unwrap();
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let mut wanted: BTreeSet<String> = std::fs::read_to_string(dir.join("../../default-icons.txt"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("icons/"))
+        .map(str::to_owned)
+        .collect();
+    // Each icon's IconName variant, as gpui-kit-assets names them.
+    let variant = |stem: &str| -> String {
+        stem.split(['-', '_', '.'])
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                let mut c = p.chars();
+                let first = c.next().unwrap();
+                format!("{}{}", first.to_ascii_uppercase(), c.as_str().to_ascii_lowercase())
+            })
+            .collect()
+    };
+    let mut named = BTreeSet::new();
+    let mut stack = vec![std::path::PathBuf::from("src")];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let text = std::fs::read_to_string(&p).unwrap_or_default();
+                for part in text.split("IconName::").skip(1) {
+                    let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+                    named.insert(name);
+                }
+            }
+        }
+    }
+    println!("cargo:rerun-if-changed=src");
+    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some(stem) = name.strip_suffix(".svg")
+            && named.contains(&variant(stem))
+        {
+            wanted.insert(name);
+        }
+    }
+    let mut code = String::from("fn web_icon(path: &str) -> Option<&'static [u8]> {\n    match path.strip_prefix(\"icons/\")? {\n");
+    for name in &wanted {
+        let file = dir.join(name);
+        if file.exists() {
+            writeln!(code, "        {name:?} => Some(include_bytes!({:?})),", file.display().to_string()).unwrap();
+        }
+    }
+    code.push_str("        _ => None,\n    }\n}\n");
+    std::fs::write(out, code).unwrap();
 }

@@ -2,7 +2,7 @@
 //! glanceable window showing Inbox messages, Unread count, and Upcoming
 //! Calendar events with live updates. Clicking any item opens it directly in
 //! Picacho's main window.
-#![cfg(not(any(target_os = "android", target_os = "ios")))]
+#![cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))]
 
 use super::*;
 use crate::manage::widgets::{
@@ -76,7 +76,7 @@ impl DesktopWidgetWindow {
         .detach();
 
         let refresh_store = store.clone();
-        std::thread::Builder::new()
+        crate::sys::thread::Builder::new()
             .name("picacho-widget-init".into())
             .spawn(move || {
                 widgets::publish_force(&refresh_store);
@@ -101,7 +101,7 @@ impl DesktopWidgetWindow {
         self.loading = true;
         cx.notify();
         let store = self.store.clone();
-        let _ = std::thread::Builder::new()
+        let _ = crate::sys::thread::Builder::new()
             .name("picacho-widget-refresh".into())
             .spawn(move || {
                 widgets::publish_force(&store);

@@ -22,13 +22,15 @@ if [ -n "$unpinned" ]; then
     echo "Use rev = \"<full commit hash>\" instead of a branch." >&2
     exit 1
 fi
-# And the lockfile names no crate without a source but this one.
+# And the lockfile names no crate without a source but this one and the
+# browser build's own small crates, which live in this repository (web/crates).
+inside=$(for f in web/crates/*/Cargo.toml; do sed -n 's/^name = "\(.*\)"/\1/p' "$f" | head -1; done)
 outside=$(awk '
     /^\[\[package\]\]/ { if (name != "" && !source) print name; name = ""; source = 0 }
     /^name = / { name = $3 }
     /^source = / { source = 1 }
     END { if (name != "" && !source) print name }
-' Cargo.lock | tr -d '"' | grep -vx 'picacho' || true)
+' Cargo.lock | tr -d '"' | grep -vx 'picacho' | grep -vxF "$inside" || true)
 if [ -n "$outside" ]; then
     echo "Cargo.lock has crates with no source (local folders):" >&2
     echo "$outside" >&2

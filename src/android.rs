@@ -466,11 +466,11 @@ pub fn save_as(bytes: &[u8], name: &str, mime: &str) -> anyhow::Result<bool> {
         anyhow::bail!(t!("android-saving-isnt-available-yet"));
     }
     // Written whole to the cache first; Java copies it where it was asked.
-    let dir = std::env::temp_dir().join("picacho-save");
-    std::fs::create_dir_all(&dir)?;
+    let dir = crate::sys::temp_dir().join("picacho-save");
+    crate::sys::fs::create_dir_all(&dir)?;
     // Copies left by a save the app was closed during (it never came back
     // to remove them). A day old: no picker stays open that long.
-    if let Ok(entries) = std::fs::read_dir(&dir) {
+    if let Ok(entries) = crate::sys::fs::read_dir(&dir) {
         for entry in entries.flatten() {
             let old = entry
                 .metadata()
@@ -479,14 +479,14 @@ pub fn save_as(bytes: &[u8], name: &str, mime: &str) -> anyhow::Result<bool> {
                 .and_then(|t| t.elapsed().ok())
                 .is_some_and(|age| age > std::time::Duration::from_secs(86_400));
             if old {
-                let _ = std::fs::remove_file(entry.path());
+                let _ = crate::sys::fs::remove_file(entry.path());
             }
         }
     }
     let source = dir.join(format!("{:016x}", rand_suffix()));
-    if let Err(e) = std::fs::write(&source, bytes) {
+    if let Err(e) = crate::sys::fs::write(&source, bytes) {
         // A partly written copy (the disk filled) isn't left behind.
-        let _ = std::fs::remove_file(&source);
+        let _ = crate::sys::fs::remove_file(&source);
         return Err(e.into());
     }
     let source_path = source.to_string_lossy().into_owned();
@@ -507,7 +507,7 @@ pub fn save_as(bytes: &[u8], name: &str, mime: &str) -> anyhow::Result<bool> {
         )?
         .i()
     });
-    let _ = std::fs::remove_file(&source);
+    let _ = crate::sys::fs::remove_file(&source);
     match outcome {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
@@ -519,8 +519,8 @@ fn rand_suffix() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u128(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos()),
     );
     h.finish()
@@ -572,14 +572,14 @@ pub fn set_back_enabled(on: bool) {
 
 /// When `drawing` last told Java, in milliseconds since `DRAWING_EPOCH`.
 static DRAWING_TOLD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static DRAWING_EPOCH: OnceLock<std::time::Instant> = OnceLock::new();
+static DRAWING_EPOCH: OnceLock<web_time::Instant> = OnceLock::new();
 
 /// Picacho is drawing a frame: while frames keep coming, the window
 /// prefers the display's fastest mode (`PicachoActivity.drawing`), and a
 /// second after the last one it stops. Called on every frame; Java is told
 /// at most every 250 ms, well inside that second.
 pub fn drawing() {
-    let epoch = *DRAWING_EPOCH.get_or_init(std::time::Instant::now);
+    let epoch = *DRAWING_EPOCH.get_or_init(web_time::Instant::now);
     // Starts at 1 so the first frame is told.
     let now = epoch.elapsed().as_millis() as u64 + 1;
     let told = DRAWING_TOLD.load(Ordering::Relaxed);
@@ -1035,7 +1035,7 @@ pub extern "system" fn Java_tech_pinal_picacho_Native_beforeActivity<'caller>(
         // message once (`Backend::scheduled_sending`), so it needn't wait.
         // ndk-context isn't the monitor's (`prime_context_users`).
         if let Some(monitor) = monitor {
-            let stopped = std::thread::Builder::new()
+            let stopped = crate::sys::thread::Builder::new()
                 .name("picacho-monitor-stop".into())
                 .spawn(move || monitor.stop_and_wait(std::time::Duration::from_secs(1)));
             if let Err(e) = stopped {
@@ -1058,7 +1058,7 @@ pub extern "system" fn Java_tech_pinal_picacho_Native_serviceStarted<'caller>(
     native(env, |_| {
         let path = std::path::PathBuf::from(data_dir.to_string());
         let run = SERVICE_RUNS.fetch_add(1, Ordering::SeqCst) + 1;
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name("picacho-service".into())
             .spawn(move || start_service_monitor(&path, run));
         if let Err(e) = spawned {
@@ -1208,7 +1208,7 @@ pub fn verify(url: &str, cancel: &AtomicBool) -> anyhow::Result<Option<(String, 
         started == Some(true),
         t!("android-proton-wants-to-check-that-its")
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30 * 60);
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(30 * 60);
     let outcome = loop {
         match request.next(cancel, deadline) {
             Waited::Answer(Some(message)) => {
@@ -1278,7 +1278,7 @@ pub fn authenticate_biometrics(reason: &str) -> crate::display::biometric::Answe
         ));
     }
     let never = AtomicBool::new(false);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10 * 60);
+    let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10 * 60);
     match request.next(&never, deadline) {
         Waited::Answer(Some(answer)) if answer == "ok" => Ok(()),
         Waited::Answer(Some(answer)) if answer == "unsupported" => Err(Failure::Failed(

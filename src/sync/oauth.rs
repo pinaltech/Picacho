@@ -5,6 +5,7 @@ use base64::{
     engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD},
 };
 use sha2::{Digest, Sha256};
+use web_time::Instant;
 use std::{
     io::{Read, Write},
     net::TcpListener,
@@ -12,7 +13,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// A value set when the app was built, which the same environment variable
@@ -822,12 +823,15 @@ impl Browser {
         #[cfg(test)]
         if let Some(visit) = *TEST_BROWSER.lock().unwrap() {
             let url = url.clone();
-            let visitor = std::thread::spawn(move || visit(url));
+            let visitor = crate::sys::thread::spawn(move || visit(url));
             let code = self.wait(cancel);
             let _ = visitor.join();
             return code;
         }
+        #[cfg(not(target_family = "wasm"))]
         open::that(url.as_str()).with_context(|| t!("sync-oauth-could-not-open-the-system-browser"))?;
+        #[cfg(target_family = "wasm")]
+        crate::web::open_url(url.as_str()).with_context(|| t!("sync-oauth-could-not-open-the-system-browser"))?;
         self.wait(cancel)
     }
     /// On Android, in a Custom Tab over Picacho (or the browser), with the
@@ -860,7 +864,7 @@ impl Browser {
                 }
             }
             let Some(listener) = &self.listener else {
-                std::thread::sleep(Duration::from_millis(100));
+                crate::sys::thread::sleep(Duration::from_millis(100));
                 continue;
             };
             match listener.accept() {
@@ -894,7 +898,7 @@ impl Browser {
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(100))
+                    crate::sys::thread::sleep(Duration::from_millis(100))
                 }
                 // A connection that went away before it was taken, or a
                 // signal: neither ends the sign-in (both happen on busy
@@ -907,7 +911,7 @@ impl Browser {
                             | std::io::ErrorKind::ConnectionReset
                     ) =>
                 {
-                    std::thread::sleep(Duration::from_millis(20))
+                    crate::sys::thread::sleep(Duration::from_millis(20))
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -1577,6 +1581,9 @@ struct PinalRequest {
     browser: Browser,
     /// The nonce the ID token must carry back.
     nonce: String,
+    /// This sign-in's X25519 key (private, public): Pinal Mail's
+    /// zero-access keys are granted to it (`zk_pub`, `pinal_za`).
+    device: ([u8; 32], [u8; 32]),
 }
 fn pinal_request(hint: &str, hosted: bool) -> Result<PinalRequest> {
     let endpoints = pinal_endpoints(&http()?)?;
@@ -1588,6 +1595,7 @@ fn pinal_request(hint: &str, hosted: bool) -> Result<PinalRequest> {
     let mut url = endpoints.authorize.clone();
     let client_id = pinal_client_id();
     let nonce = random_url_token();
+    let device = crate::sync::pinal_za::keypair();
     url.query_pairs_mut().extend_pairs([
         ("client_id", client_id.as_str()),
         ("redirect_uri", &browser.redirect),
@@ -1597,6 +1605,9 @@ fn pinal_request(hint: &str, hosted: bool) -> Result<PinalRequest> {
         ("nonce", &nonce),
         ("code_challenge", &browser.challenge),
         ("code_challenge_method", "S256"),
+        // Pinal's consent screen seals Pinal Mail's zero-access keys to this
+        // (spec §7.5): the person's browser does, Pinal only relays them.
+        ("zk_pub", &crate::sync::pinal_za::b64(&device.1)),
     ]);
     if !hint.is_empty() {
         url.query_pairs_mut().append_pair("login_hint", hint);
@@ -1606,6 +1617,7 @@ fn pinal_request(hint: &str, hosted: bool) -> Result<PinalRequest> {
         endpoints,
         browser,
         nonce,
+        device,
     })
 }
 /// Turns Pinal's code into tokens and says whose mailbox they open.
@@ -1677,7 +1689,41 @@ fn pinal_redeem(request: &PinalRequest, code: &str) -> Result<(Secret, Identity)
         !secret.refresh_token.is_empty(),
         t!("sync-oauth-pinal-did-not-let-picacho-stay")
     );
+    let mut secret = secret;
+    secret.za_keys = pinal_keys(request, &subject)?;
     Ok((secret, who))
+}
+/// Pinal Mail's zero-access keys, from the grant the person's browser
+/// sealed to this sign-in's key on the consent screen (spec §7.5), as
+/// `Secret::za_keys` keeps them: empty where the mailbox isn't zero-access
+/// (Pinal Mail is opt-in), or where no grant was made (the consent screen
+/// couldn't reach the account's keys). The grant is checked against the
+/// account that signed in.
+fn pinal_keys(request: &PinalRequest, subject: &str) -> Result<String> {
+    use crate::sync::pinal_za::{self, Granted};
+    let id = pinal_za::grant_id(&request.device.1);
+    let response = http()?
+        .get(format!("{}/api/keys/grants/{id}", pinal_accounts()))
+        .header("Accept", "application/json")
+        .send()
+        .with_context(|| t!("sync-oauth-could-not-reach-pinal-accounts-check"))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(String::new());
+    }
+    let grant = bounded_json(response.error_for_status()?)?;
+    let sealed = pinal_za::unb64(grant["payload"].as_str().unwrap_or_default())?;
+    match pinal_za::open_grant(&request.device.0, &sealed, &pinal_client_id(), pinal_za::MAIL)
+        .context(t!("sync-oauth-pinal-mail-keys-couldnt-be-checked"))?
+    {
+        Granted::NotZeroAccess => Ok(String::new()),
+        Granted::Keys(keys) => {
+            ensure!(
+                subject.is_empty() || keys.user == subject,
+                t!("sync-oauth-pinal-handed-over-keys-for-another")
+            );
+            Ok(serde_json::to_string(&keys)?)
+        }
+    }
 }
 /// Signs in to Pinal Accounts in the browser. The tokens it issues are
 /// accepted by Pinal's mail server directly, so no password is kept.
@@ -1687,8 +1733,11 @@ pub fn pinal(
     hint: &str,
     cancel: Arc<AtomicBool>,
     answered: &dyn Fn(),
+    confirmation: &dyn Fn(&str),
 ) -> Result<(Secret, Identity)> {
     let request = pinal_request(hint, bundled())?;
+    // What Pinal's consent screen shows beside the keys it hands over.
+    confirmation(&crate::sync::pinal_za::confirmation(&request.device.1));
     let code = request.browser.code(&request.url, &cancel)?;
     answered();
     let signed_in = pinal_redeem(&request, &code)?;
@@ -1704,7 +1753,7 @@ pub(crate) fn pinal_driven(
 ) -> Result<(Secret, Identity)> {
     let request = pinal_request("", false)?;
     let url = request.url.clone();
-    let visitor = std::thread::spawn(move || visit(url));
+    let visitor = crate::sys::thread::spawn(move || visit(url));
     let code = request.browser.wait(&AtomicBool::new(false));
     let _ = visitor.join();
     pinal_redeem(&request, &code?)
@@ -1918,11 +1967,11 @@ mod tests {
     fn http_server(
         count: usize,
         respond: impl Fn(&str, &str, &str) -> (u16, String) + Send + 'static,
-    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    ) -> (String, crate::sys::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-        let handle = std::thread::spawn(move || {
+        let handle = crate::sys::thread::spawn(move || {
             let mut seen = Vec::new();
             let mut deadline = Instant::now() + Duration::from_secs(30);
             let incoming = std::iter::from_fn(|| loop {
@@ -1935,7 +1984,7 @@ mod tests {
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                         assert!(Instant::now() < deadline, "the test made fewer requests than expected");
-                        std::thread::sleep(Duration::from_millis(10));
+                        crate::sys::thread::sleep(Duration::from_millis(10));
                     }
                     Err(e) => panic!("{e}"),
                 }
@@ -2458,7 +2507,7 @@ mod tests {
             .unwrap()
             .port();
         let state = browser.state.clone();
-        let visit = std::thread::spawn(move || {
+        let visit = crate::sys::thread::spawn(move || {
             for query in [
                 "state=wrong&code=forged".to_owned(),
                 format!("state={state}&code=real"),
@@ -2483,7 +2532,7 @@ mod tests {
         assert!(browser.redirect.starts_with("http://[::1]:"), "{}", browser.redirect);
         let port = browser.listener.as_ref().unwrap().local_addr().unwrap().port();
         let state = browser.state.clone();
-        let visit = std::thread::spawn(move || {
+        let visit = crate::sys::thread::spawn(move || {
             let mut s = std::net::TcpStream::connect(("::1", port)).unwrap();
             write!(s, "GET /callback?state={state}&code=v6 HTTP/1.1\r\nHost: [::1]\r\n\r\n").unwrap();
             let _ = s.read(&mut [0; 512]);

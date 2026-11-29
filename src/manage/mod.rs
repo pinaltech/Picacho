@@ -44,6 +44,7 @@ pub mod organize;
 /// smaller, files too large shared as links.
 pub mod outgoing;
 pub mod protected_reply;
+#[cfg_attr(target_family = "wasm", path = "../web/stubs/smime.rs")]
 pub mod smime;
 /// Tracking numbers in mail, for the reader and each account's Summary.
 pub mod parcels;

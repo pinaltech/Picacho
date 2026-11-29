@@ -209,7 +209,7 @@ impl Render for Recovery {
             .flex_col()
             .bg(rgb(c.bg))
             .text_color(rgb(c.text))
-            .font_family(".SystemUIFont")
+            .font_family(crate::display::UI_FONT)
             .text_size(px(14.))
             .when(!phone, |d| d.child(bar))
             .child(

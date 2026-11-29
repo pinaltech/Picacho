@@ -1757,7 +1757,7 @@ mod store_tests {
     use crate::manage::model::{Folder, Mail};
 
     fn temp_store() -> (crate::manage::store::Store, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("receipts-test-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("receipts-test-{}", uuid::Uuid::new_v4()));
         (crate::manage::store::Store::open(&dir).unwrap(), dir)
     }
 
@@ -1811,7 +1811,7 @@ mod store_tests {
         let mut waiting: Vec<&str> = scan.to_download.iter().map(|(_, id)| id.as_str()).collect();
         waiting.sort();
         assert_eq!(waiting, ["empty", "headers"]);
-        std::fs::remove_dir_all(dir).ok();
+        crate::sys::fs::remove_dir_all(dir).ok();
     }
 }
 
@@ -1838,7 +1838,7 @@ fn receipts_in_a_real_cache() {
         .unwrap()
         .execute("DELETE FROM receipt_scan", [])
         .ok();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let scan = store.receipts(&accounts).unwrap();
     let with_total = scan
         .listed

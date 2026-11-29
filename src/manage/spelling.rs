@@ -60,7 +60,7 @@ impl Spelling {
         if personal.path.as_ref() == Some(&path) {
             return;
         }
-        if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Ok(text) = crate::sys::fs::read_to_string(&path) {
             personal
                 .words
                 .extend(text.lines().map(str::trim).filter(|w| !w.is_empty()).map(str::to_owned));
@@ -112,7 +112,7 @@ impl Spelling {
             let mut words: Vec<&String> = words.iter().collect();
             words.sort();
             let text: String = words.iter().map(|w| format!("{w}\n")).collect();
-            if let Err(e) = std::fs::write(path, text) {
+            if let Err(e) = crate::sys::fs::write(path, text) {
                 eprintln!("The learned word couldn't be kept: {e:#}");
             }
         }
@@ -154,7 +154,7 @@ pub fn words(text: &str) -> Vec<std::ops::Range<usize>> {
     out
 }
 
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
 fn platform() -> Option<Arc<dyn Speller>> {
     None
 }
@@ -254,7 +254,7 @@ mod windows_speller {
         pub fn new() -> Option<Self> {
             let (asks, questions) = mpsc::channel::<Ask>();
             let (ready_tx, ready) = mpsc::channel::<bool>();
-            std::thread::Builder::new()
+            crate::sys::thread::Builder::new()
                 .name("spelling".into())
                 .spawn(move || {
                     // SAFETY: this thread's own apartment, entered once and
@@ -452,7 +452,7 @@ mod hunspell {
         pub fn installed() -> Option<Self> {
             let mut available: Vec<(String, std::path::PathBuf)> = Vec::new();
             for folder in folders() {
-                let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+                let Ok(entries) = crate::sys::fs::read_dir(&folder) else { continue };
                 for e in entries.flatten() {
                     let path = e.path();
                     if path.extension().is_some_and(|x| x == "dic")
@@ -485,8 +485,8 @@ mod hunspell {
             let dicts: Vec<spellbook::Dictionary> = chosen
                 .into_iter()
                 .filter_map(|dic| {
-                    let aff = std::fs::read_to_string(dic.with_extension("aff")).ok()?;
-                    let words = std::fs::read_to_string(dic).ok()?;
+                    let aff = crate::sys::fs::read_to_string(dic.with_extension("aff")).ok()?;
+                    let words = crate::sys::fs::read_to_string(dic).ok()?;
                     spellbook::Dictionary::new(&aff, &words).ok()
                 })
                 .collect();

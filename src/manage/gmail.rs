@@ -652,7 +652,7 @@ impl Backend {
                 }
                 if d.uploaded == d.fingerprint() {
                     self.store.delete_draft(&d.id)?;
-                    let _ = std::fs::remove_dir_all(self.draft_files(&d.id));
+                    let _ = crate::sys::fs::remove_dir_all(self.draft_files(&d.id));
                     d.id.clear();
                     changed += 1;
                 } else {

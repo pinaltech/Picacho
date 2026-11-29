@@ -29,7 +29,7 @@ pub struct NativeModel {
 impl NativeModel {
     pub fn load(path: &Path) -> Result<Self> {
         let bytes =
-            std::fs::read(path).with_context(|| t!("manage-local-ai-runtime-couldnt-read", path = path.display()))?;
+            crate::sys::fs::read(path).with_context(|| t!("manage-local-ai-runtime-couldnt-read", path = path.display()))?;
         Self::parse(&bytes)
     }
 
@@ -121,7 +121,7 @@ pub struct NativeTagger {
 impl NativeTagger {
     pub fn load(path: &Path) -> Result<Self> {
         let bytes =
-            std::fs::read(path).with_context(|| t!("manage-local-ai-runtime-couldnt-read", path = path.display()))?;
+            crate::sys::fs::read(path).with_context(|| t!("manage-local-ai-runtime-couldnt-read", path = path.display()))?;
         Self::parse(&bytes)
     }
 

@@ -5,11 +5,12 @@ use super::worker::{self, Command, Output, Update};
 use blitz_dom::Document;
 use blitz_traits::events::*;
 use std::prelude::v1::test;
+use web_time::Instant;
 use std::{
     io::{Read, Write},
     net::TcpListener,
     sync::{Arc, atomic::Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 fn mouse(x: f32, y: f32, pressed: bool) -> BlitzPointerEvent {
@@ -166,7 +167,7 @@ fn wait_for<T>(
                 }
             }
             Err(futures::channel::mpsc::TryRecvError::Closed) => return None,
-            Err(_) => std::thread::sleep(Duration::from_millis(5)),
+            Err(_) => crate::sys::thread::sleep(Duration::from_millis(5)),
         }
     }
     None
@@ -710,17 +711,17 @@ fn remote_resources_load_side_by_side_and_say_what_they_accept() {
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let headers = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let seen = headers.clone();
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         for socket in listener.incoming() {
             let Ok(mut socket) = socket else { break };
             let seen = seen.clone();
-            std::thread::spawn(move || {
+            crate::sys::thread::spawn(move || {
                 let mut request = [0; 4096];
                 let len = socket.read(&mut request).unwrap_or(0);
                 seen.lock()
                     .unwrap()
                     .push(String::from_utf8_lossy(&request[..len]).into_owned());
-                std::thread::sleep(Duration::from_millis(300));
+                crate::sys::thread::sleep(Duration::from_millis(300));
                 let _ = write!(
                     socket,
                     "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"

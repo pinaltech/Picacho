@@ -70,7 +70,7 @@ pub(crate) fn open_in(app: &OpenWithApp, file: &Path) -> anyhow::Result<()> {
 /// when there is no portal to ask.
 #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "ios"))))]
 pub(crate) async fn portal_open_with(file: PathBuf) -> anyhow::Result<()> {
-    let handle = std::fs::File::open(&file)?;
+    let handle = crate::sys::fs::File::open(&file)?;
     let request = ashpd::desktop::open_uri::OpenFileRequest::default()
         .ask(true)
         .send_file(&handle)
@@ -223,7 +223,7 @@ mod desktop {
             .into_iter()
             .chain(data_dirs().into_iter().map(|d| d.join("applications/mimeapps.list")));
         for list in lists {
-            let Ok(text) = std::fs::read_to_string(list) else { continue };
+            let Ok(text) = crate::sys::fs::read_to_string(list) else { continue };
             let mut in_defaults = false;
             for line in text.lines() {
                 let line = line.trim();
@@ -250,7 +250,7 @@ mod desktop {
         let mut seen = std::collections::HashSet::new();
         let mut apps = Vec::new();
         for dir in &dirs {
-            let Ok(files) = std::fs::read_dir(dir.join("applications")) else { continue };
+            let Ok(files) = crate::sys::fs::read_dir(dir.join("applications")) else { continue };
             for file in files.flatten() {
                 let path = file.path();
                 let id = file.file_name().to_string_lossy().into_owned();
@@ -258,7 +258,7 @@ mod desktop {
                 if !id.ends_with(".desktop") || !seen.insert(id) {
                     continue;
                 }
-                let Some(entry) = std::fs::read_to_string(&path).ok().and_then(|t| parse(&t)) else {
+                let Some(entry) = crate::sys::fs::read_to_string(&path).ok().and_then(|t| parse(&t)) else {
                     continue;
                 };
                 if entry.shown && entry.mime.iter().any(|m| *m == mime || *m == wildcard) {
@@ -304,7 +304,10 @@ mod desktop {
             words.push(word);
         }
         let path = file.to_string_lossy().into_owned();
+        #[cfg(not(target_family = "wasm"))]
         let url = url::Url::from_file_path(file).map(|u| u.to_string()).unwrap_or_else(|_| path.clone());
+        #[cfg(target_family = "wasm")]
+        let url = path.clone();
         let mut placed = false;
         let mut out = Vec::new();
         for w in words {
@@ -352,7 +355,7 @@ mod desktop {
     }
 
     pub(super) fn launch(entry: &Path, file: &Path) -> anyhow::Result<()> {
-        let text = std::fs::read_to_string(entry)?;
+        let text = crate::sys::fs::read_to_string(entry)?;
         let parsed = parse(&text).ok_or_else(|| anyhow::anyhow!(t!("open-with-that-app-cant-be-started")))?;
         let args = command(&parsed.exec, &parsed.name, file);
         let (program, rest) = args.split_first().ok_or_else(|| anyhow::anyhow!(t!("open-with-that-app-cant-be-started")))?;

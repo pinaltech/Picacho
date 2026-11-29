@@ -3,20 +3,8 @@
 //! content encryption chosen from them when writing to them.
 use super::{Certificates, ContentCipher, Signer, SignerResult, Verdict, der, fingerprint, oids};
 use openssl::x509::X509;
-use serde::{Deserialize, Serialize};
 
-/// What a certificate's holder last announced they can decrypt.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct Capabilities {
-    /// The signer's certificate, by its SHA-256 fingerprint.
-    pub fingerprint: String,
-    /// The message's signingTime (RFC 5652 §11.3), in Unix seconds:
-    /// RFC 8551 §2.7.1 keeps it so only newer mail replaces the list.
-    pub signing_time: i64,
-    /// The capabilities' OIDs, dotted, in the signer's order of
-    /// preference (RFC 8551 §2.5.2).
-    pub algorithms: Vec<String>,
-}
+pub use super::types::Capabilities;
 
 /// How far ahead of now a signing time may be: clock skew, no more.
 /// RFC 8551 §2.7.1: one further in the future MUST NOT be accepted.

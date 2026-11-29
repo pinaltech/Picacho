@@ -476,7 +476,7 @@ fn parcels_in_a_real_cache() {
     // Found afresh, as this build finds them.
     db_for(&dir).execute("DELETE FROM parcel_scan", []).ok();
     for pass in 0..2 {
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         // The second pass with the model, as Find tracking numbers reads.
         let model = (pass == 1).then(crate::manage::local_ai::parcel::tests::confirmer);
         let scan = store.parcels(&accounts, model.as_ref()).unwrap();
@@ -736,10 +736,10 @@ fn parcels_report() {
     };
     let store = crate::manage::store::Store::open(std::path::Path::new(&dir)).unwrap();
     let accounts: Vec<String> = store.accounts().unwrap().into_iter().map(|a| a.id).collect();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let scan = store.parcels(&accounts, None).unwrap();
     println!("look: {:?}, scanned {}, parcels {}", started.elapsed(), scan.scanned, scan.tracked.len());
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let _ = store.parcels(&accounts, None).unwrap();
     println!("again (cached): {:?}", started.elapsed());
     // What the Packages search reads to search the emails' text.
@@ -748,7 +748,7 @@ fn parcels_report() {
         .iter()
         .flat_map(|t| t.history.iter().map(|e| e.sighting.mail_id.clone()))
         .collect();
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let texts = store.parcel_search_texts(&ids).unwrap();
     let size: usize = texts.values().map(String::len).sum();
     println!("search texts: {:?}, {} emails, {} KB", started.elapsed(), texts.len(), size / 1024);
@@ -763,7 +763,7 @@ fn parcels_report() {
             println!("mail kinds with the code model: not installed");
             continue;
         }
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let kinds = store.mail_kinds(&accounts, None, detector.as_ref(), None).unwrap();
         println!(
             "mail kinds (code model {with_model}): {:?}, checked {}, codes {}, package updates {}, receipts {}",

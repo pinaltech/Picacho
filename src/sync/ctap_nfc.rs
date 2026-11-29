@@ -2,7 +2,8 @@
 //! to a phone, for Proton's second factor. The platform moves the bytes
 //! (Android's `SecurityKeys`, iOS's Core NFC session); this frames them, for
 //! each platform's `Token` (`android::keys`, `ios::keys`).
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use webauthn_authenticator_rs::{
     error::{CtapError, WebauthnCError},
     transport::iso7816::ISO7816ResponseAPDU,
@@ -103,7 +104,7 @@ fn transmit_with<U: UiCallback>(
             // Still working: ask again (NFCCTAP_GETRESPONSE).
             (0x91, 0x00) => {
                 ui.processing();
-                std::thread::sleep(pause);
+                crate::sys::thread::sleep(pause);
                 answer = link.exchange(&[0x80, 0x11, 0x00, 0x00, 0x00])?;
             }
             _ => return Err(lost()),

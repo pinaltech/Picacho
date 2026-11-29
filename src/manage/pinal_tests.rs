@@ -91,9 +91,9 @@ fn pinal_live() -> Result<()> {
     println!("signed in as {} ({})", who.email, who.name);
 
     let account = crate::sync::oauth::pinal_account(&who.email, &who.name);
-    let path = std::env::temp_dir().join(format!("pinal-live-{}", uuid::Uuid::new_v4()));
+    let path = crate::sys::temp_dir().join(format!("pinal-live-{}", uuid::Uuid::new_v4()));
     let mut backend = Backend::new(Arc::new(Store::open(&path)?));
-    backend.test_certificate = Some(std::fs::read(env("PINAL_E2E_CERT"))?);
+    backend.test_certificate = Some(crate::sys::fs::read(env("PINAL_E2E_CERT"))?);
     let tls = backend.tls_connector()?;
 
     // IMAP and SMTP take the Pinal token (XOAUTH2/OAUTHBEARER).
@@ -121,6 +121,6 @@ fn pinal_live() -> Result<()> {
         "{refused:#}"
     );
     println!("forged token refused");
-    let _ = std::fs::remove_dir_all(path);
+    let _ = crate::sys::fs::remove_dir_all(path);
     Ok(())
 }

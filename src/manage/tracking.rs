@@ -34,7 +34,7 @@ fn sanitizer() -> &'static Sanitizer {
 /// Compiles the rules in the background, so the first email shown with
 /// links doesn't wait for them.
 pub fn warm_up() {
-    std::thread::spawn(|| {
+    crate::sys::thread::spawn(|| {
         sanitizer();
     });
 }

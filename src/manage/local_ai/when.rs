@@ -2655,7 +2655,7 @@ mod tests {
     #[test]
     fn matches_the_training_code() {
         let parity: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(
+            &crate::sys::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/tbs/parity.json"),
             )
             .unwrap(),
@@ -2813,7 +2813,7 @@ mod tests {
     #[test]
     fn gives_the_moments_the_true_labels_give() {
         let eval: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(
+            &crate::sys::fs::read_to_string(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("models/tbs/eval.json"),
             )
             .unwrap(),

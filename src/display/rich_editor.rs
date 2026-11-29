@@ -135,7 +135,7 @@ pub(super) struct RichEditor {
     pending: Option<Rc<rt::Style>>,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    last_edit: Option<(EditKind, std::time::Instant, Pos)>,
+    last_edit: Option<(EditKind, web_time::Instant, Pos)>,
     /// Counts edits.
     pub(super) revision: u64,
     focus: FocusHandle,
@@ -166,7 +166,7 @@ pub(super) struct RichEditor {
     drag_point: Option<Point<Pixels>>,
     autoscrolling: bool,
     /// When a finger last touched it: a press then is a tap.
-    last_touch: Option<std::time::Instant>,
+    last_touch: Option<web_time::Instant>,
     /// The selection a touch made, which shows handles while it lasts.
     touch_range: Option<Selection>,
     /// The handle a finger is dragging.
@@ -293,7 +293,7 @@ impl RichEditor {
     // Editing, with undo.
 
     fn begin(&mut self, kind: EditKind) {
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         // Typing (or deleting) on from where the last of it ended is one step.
         let coalesce = matches!(kind, EditKind::Typing | EditKind::Deleting)
             && self.sel.is_empty()
@@ -950,7 +950,7 @@ impl RichEditor {
                 let Some(image) = &run.image else { return true };
                 let Some(name) = image.file_name() else { return true };
                 let path = files.iter().find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name));
-                let data = path.filter(|p| std::fs::metadata(p).is_ok_and(|m| m.len() < 8 * 1024 * 1024)).and_then(|p| {
+                let data = path.filter(|p| crate::sys::fs::metadata(p).is_ok_and(|m| m.len() < 8 * 1024 * 1024)).and_then(|p| {
                     let bytes = crate::manage::sealed_files::read(p).ok()?;
                     let mime = mime_guess::from_path(p).first_or_octet_stream();
                     use base64::Engine as _;
@@ -1591,11 +1591,11 @@ fn set_mark(s: &mut rt::Style, mark: Mark, on: bool, info: &rt::Info) {
 /// Puts `html` (and `text`, for apps that take only text) on the system
 /// clipboard; false where it can't (phones, tablets, tests), leaving the
 /// text to GPUI's clipboard.
-#[cfg(not(any(target_os = "android", target_os = "ios", test)))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm", test)))]
 fn write_clipboard_html(html: &str, text: &str) -> bool {
     arboard::Clipboard::new().and_then(|mut c| c.set_html(html, Some(text))).is_ok()
 }
-#[cfg(any(target_os = "android", target_os = "ios", test))]
+#[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm", test))]
 fn write_clipboard_html(_: &str, _: &str) -> bool {
     false
 }
@@ -3391,7 +3391,7 @@ impl RichText {
         window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
             if phase.capture() {
                 if event.phase == TouchPhase::Started {
-                    editor.update(cx, |e, _| e.last_touch = Some(std::time::Instant::now()));
+                    editor.update(cx, |e, _| e.last_touch = Some(web_time::Instant::now()));
                 }
                 return;
             }

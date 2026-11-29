@@ -57,7 +57,7 @@ fn kerberos_signs_in_to_imap_pop3_and_smtp() -> Result<()> {
     let imap = std::net::TcpListener::bind("127.0.0.1:0")?;
     let imap_port = imap.local_addr()?.port();
     let (tls, seen) = (acceptor.clone(), signed_in.clone());
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         let socket = imap.accept().map(|(s, _)| s);
         let stream = tls.accept(socket.unwrap()).unwrap();
         stream
@@ -123,7 +123,7 @@ fn kerberos_signs_in_to_imap_pop3_and_smtp() -> Result<()> {
     let pop = std::net::TcpListener::bind("127.0.0.1:0")?;
     let pop_port = pop.local_addr()?.port();
     let (tls, seen) = (acceptor.clone(), signed_in.clone());
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         let socket = pop.accept().map(|(s, _)| s);
         let socket = socket.unwrap();
         socket
@@ -180,7 +180,7 @@ fn kerberos_signs_in_to_imap_pop3_and_smtp() -> Result<()> {
     let smtp = std::net::TcpListener::bind("127.0.0.1:0")?;
     let smtp_port = smtp.local_addr()?.port();
     let (tls, seen) = (acceptor.clone(), signed_in.clone());
-    std::thread::spawn(move || {
+    crate::sys::thread::spawn(move || {
         let socket = smtp.accept().map(|(s, _)| s);
         let socket = socket.unwrap();
         socket
@@ -277,10 +277,10 @@ fn kerberos_signs_in_to_imap_pop3_and_smtp() -> Result<()> {
         &b.tls_connector()?,
     )?;
     // The servers each saw the ticket's user ask to act as "ana".
-    std::thread::sleep(std::time::Duration::from_millis(100));
+    crate::sys::thread::sleep(std::time::Duration::from_millis(100));
     let seen = signed_in.lock().unwrap().clone();
     assert_eq!(seen, ["imap:ana", "pop:ana", "smtp:ana", "smtp:sent"]);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

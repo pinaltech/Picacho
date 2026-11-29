@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn settings_and_failures_are_kept() -> Result<()> {
-        let dir = std::env::temp_dir().join(format!("picacho-lock-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-lock-{}", uuid::Uuid::new_v4()));
         let store = Store::open(&dir)?;
         assert!(!LockSettings::load(&store).enabled());
         assert_eq!(LockSettings::load(&store).after, 60);
@@ -329,7 +329,7 @@ mod tests {
         assert!(!LockSettings::load(&store).enabled());
         assert_eq!(Failures::load(&store), Failures::default());
         drop(store);
-        std::fs::remove_dir_all(dir)?;
+        crate::sys::fs::remove_dir_all(dir)?;
         Ok(())
     }
 }

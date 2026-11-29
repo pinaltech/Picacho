@@ -34,11 +34,19 @@ pub(super) struct Watcher {
     /// Its server agreed to NOTIFY: it hears about every mailbox.
     notifying: Arc<AtomicBool>,
     /// Its thread, woken from `pause` when stopped.
-    thread: Option<std::thread::Thread>,
+    thread: Option<crate::sys::thread::Thread>,
 }
 impl Watcher {
-    fn on(mut self, thread: &std::thread::Thread) -> Self {
-        self.thread = Some(thread.clone());
+    /// Its thread, `handle`'s. In the browser a Web Worker's thread can't
+    /// be had from its handle; a stopped watcher there stops when its pause
+    /// next ends.
+    fn on<T>(mut self, handle: &crate::sys::thread::JoinHandle<T>) -> Self {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            self.thread = Some(handle.thread().clone());
+        }
+        #[cfg(target_family = "wasm")]
+        let _ = handle;
         self
     }
     fn stop(&self) {
@@ -55,17 +63,17 @@ impl Watcher {
 /// (`Watcher::stop` wakes it). Asleep meanwhile, rather than waking every
 /// moment to look. Returns whether it was stopped.
 fn pause(stop: &AtomicBool, wait: Duration) -> bool {
-    let until = std::time::Instant::now() + wait;
+    let until = web_time::Instant::now() + wait;
     loop {
         if stop.load(Ordering::Acquire) {
             return true;
         }
-        let now = std::time::Instant::now();
+        let now = web_time::Instant::now();
         if now >= until {
             return false;
         }
         // Wakes early on `unpark` (or spuriously): the loop looks again.
-        std::thread::park_timeout(until - now);
+        crate::sys::thread::park_timeout(until - now);
     }
 }
 /// Why a watch ended.
@@ -193,7 +201,7 @@ impl Backend {
         let stop = watcher.stop.clone();
         let backend = self.clone();
         let a = a.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name(format!("proton-events-{}", a.id))
             .spawn(move || {
                 let mut retry = FIRST_RETRY;
@@ -225,7 +233,7 @@ impl Backend {
                     }
                 }
             });
-        spawned.ok().map(|handle| watcher.on(handle.thread()))
+        spawned.ok().map(|handle| watcher.on(&handle))
     }
     /// Follows Proton's events until `stop`, saying which mailboxes
     /// changed. Like IDLE, it only notices: the regular check syncs.
@@ -335,10 +343,10 @@ impl Backend {
         let stop = watcher.stop.clone();
         let backend = self.clone();
         let a = a.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name(format!("api-watch-{}", a.id))
             .spawn(move || backend.poll_signature(&a, &stop, &changed, API_WATCH));
-        spawned.ok().map(|handle| watcher.on(handle.thread()))
+        spawned.ok().map(|handle| watcher.on(&handle))
     }
     /// Asks every `every` whether the account's mailbox changed (see
     /// `mailbox_signature`), saying the inbox did when the answer changes,
@@ -391,14 +399,14 @@ impl Backend {
         let stop = watcher.stop.clone();
         let backend = self.clone();
         let a = a.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name(format!("ews-watch-{}", a.id))
             .spawn(move || {
                 let mut quick_failures = 0;
                 let mut retry = FIRST_RETRY;
                 let mut broken = false;
                 while !stop.load(Ordering::Acquire) {
-                    let started = std::time::Instant::now();
+                    let started = web_time::Instant::now();
                     let heard = || {
                         if !stop.load(Ordering::Acquire) {
                             changed(Mailbox::Standard(Folder::Inbox));
@@ -431,7 +439,7 @@ impl Backend {
                     }
                 }
             });
-        spawned.ok().map(|handle| watcher.on(handle.thread()))
+        spawned.ok().map(|handle| watcher.on(&handle))
     }
     /// Something that changes whenever an API account's mail does.
     fn mailbox_signature(&self, a: &Account) -> Result<String> {
@@ -454,7 +462,7 @@ impl Backend {
         let stop = watcher.stop.clone();
         let backend = self.clone();
         let a = a.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name(format!("jmap-events-{}", a.id))
             .spawn(move || {
                 let mut retry = FIRST_RETRY;
@@ -486,7 +494,7 @@ impl Backend {
                     }
                 }
             });
-        spawned.ok().map(|handle| watcher.on(handle.thread()))
+        spawned.ok().map(|handle| watcher.on(&handle))
     }
     /// Follows a JMAP account's changes until `stop`, saying which
     /// mailboxes changed. Like IDLE, it only notices: the regular check
@@ -518,7 +526,7 @@ impl Backend {
             }
             let pushes = self.with_jmap(a, |s| Ok(s.pushes()))?;
             let wait = if pushes {
-                let started = std::time::Instant::now();
+                let started = web_time::Instant::now();
                 self.with_jmap(a, |s| s.listen(stop, &mut || tell(&mut since)))?;
                 // A stream the server keeps ending at once isn't reopened
                 // in a hurry.
@@ -561,7 +569,7 @@ impl Backend {
         );
         let backend = self.clone();
         let a = a.clone();
-        let spawned = std::thread::Builder::new()
+        let spawned = crate::sys::thread::Builder::new()
             .name(format!("idle-{}-{}", a.id, mailbox.key()))
             .spawn(move || {
                 let mut retry = FIRST_RETRY;
@@ -614,7 +622,7 @@ impl Backend {
                 }
             });
         // Without a thread, polling checks this mailbox.
-        spawned.ok().map(|handle| watcher.on(handle.thread()))
+        spawned.ok().map(|handle| watcher.on(&handle))
     }
     /// Ends the account's watches, if any; their connections close.
     /// Keeps `w` as `id`'s watcher in `watchers`, stopping the one it

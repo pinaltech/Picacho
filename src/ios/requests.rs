@@ -4,6 +4,7 @@
 //! (Proton's page) once per message, and with no value when it has nothing
 //! more to say (the page was closed). As Android's (`android::requests`).
 
+use web_time::Instant;
 use std::{
     collections::HashMap,
     sync::{
@@ -11,7 +12,7 @@ use std::{
         atomic::{AtomicBool, AtomicI32, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The requests waiting for answers, by id.

@@ -887,3 +887,4 @@ ui-exchange-server-or-its-ews-address = Exchange server, or its EWS address
 ui-sign-in-name-domain-name-if-not = Sign-in name (DOMAIN\name), if not the address
 
 ui-exchange-server-found-from-the-address = Exchange server (found from the address if empty)
+ui-pinal-key-code-shown = Pinal will show this code beside your Pinal Mail keys. Allow only if it matches:

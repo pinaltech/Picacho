@@ -102,7 +102,7 @@ targets:
       base:
         PRODUCT_NAME: Picacho
         PRODUCT_BUNDLE_IDENTIFIER: $(PICACHO_BUNDLE_ID)
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.2.0
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator
@@ -203,7 +203,7 @@ targets:
       base:
         PRODUCT_NAME: PicachoShare
         PRODUCT_BUNDLE_IDENTIFIER: $(PICACHO_BUNDLE_ID).share
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.2.0
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator
@@ -242,7 +242,7 @@ targets:
       base:
         PRODUCT_NAME: PicachoWidgets
         PRODUCT_BUNDLE_IDENTIFIER: $(PICACHO_BUNDLE_ID).widgets
-        MARKETING_VERSION: 0.1.0
+        MARKETING_VERSION: 0.2.0
         CURRENT_PROJECT_VERSION: 1
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator

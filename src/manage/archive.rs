@@ -416,7 +416,7 @@ fn is_separator(line: &[u8]) -> bool {
 /// Whether a file looks like an mbox (it starts with a `From ` line).
 fn is_mbox(path: &Path) -> Result<bool> {
     let mut start = [0u8; 5];
-    let mut file = std::fs::File::open(path)?;
+    let mut file = crate::sys::fs::File::open(path)?;
     let read = file.read(&mut start)?;
     Ok(read == 5 && &start == b"From ")
 }
@@ -440,7 +440,7 @@ impl Backend {
         // link points to), readable by you alone, and removed however the
         // export ends short of naming it.
         let partial = path.with_extension(format!("{}.partial", uuid::Uuid::new_v4().simple()));
-        let mut options = std::fs::OpenOptions::new();
+        let mut options = crate::sys::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
@@ -449,7 +449,7 @@ impl Backend {
         impl Drop for Partial<'_> {
             fn drop(&mut self) {
                 if !self.1 {
-                    let _ = std::fs::remove_file(self.0);
+                    let _ = crate::sys::fs::remove_file(self.0);
                 }
             }
         }
@@ -476,7 +476,7 @@ impl Backend {
             }
         }
         out.into_inner().map_err(|e| e.into_error())?.sync_all()?;
-        std::fs::rename(&partial, path)?;
+        crate::sys::fs::rename(&partial, path)?;
         cleanup.1 = true;
         Ok(moved)
     }
@@ -555,14 +555,14 @@ impl Backend {
         let mut too_large = 0;
         for path in paths {
             if is_mbox(path)? {
-                read_mbox(std::fs::File::open(path)?, &mut add)?;
+                read_mbox(crate::sys::fs::File::open(path)?, &mut add)?;
             } else {
                 // Not read at all when it is larger than an import may be.
-                if std::fs::metadata(path)?.len() > MAX_IMPORT as u64 {
+                if crate::sys::fs::metadata(path)?.len() > MAX_IMPORT as u64 {
                     too_large += 1;
                     continue;
                 }
-                let raw = std::fs::read(path)?;
+                let raw = crate::sys::fs::read(path)?;
                 let raw = if crate::sync::msg::is_msg(&raw)
                     || path.extension().is_some_and(|e| e.eq_ignore_ascii_case("msg"))
                 {
@@ -924,18 +924,18 @@ mod tests {
 
     #[test]
     fn imported_mail_exports_again_unchanged() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-archive-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-archive-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(crate::manage::store::Store::open(&path)?));
         let mut a = Account::new(Provider::Pop3);
         a.email = "qa@example.com".into();
         let one = b"From: Ana <ana@example.org>\nSubject: Kept\nDate: Mon, 1 Jan 2024 10:00:00 +0000\nMessage-ID: <1@x>\n\nFrom the archive\n";
         let eml = path.join("one.eml");
-        std::fs::write(&eml, one)?;
+        crate::sys::fs::write(&eml, one)?;
         let mut mbox = Vec::new();
         let two = b"From: Bo <bo@example.org>\r\nSubject: Second\r\nDate: Tue, 2 Jan 2024 10:00:00 +0000\r\n\r\nFrom a line\r\n";
         write_mbox_message(&mut mbox, two, "bo@example.org", 1_704_189_600)?;
         let mbox_path = path.join("two.mbox");
-        std::fs::write(&mbox_path, &mbox)?;
+        crate::sys::fs::write(&mbox_path, &mbox)?;
         let stop = AtomicBool::new(false);
         let archive = Mailbox::Standard(Folder::Archive);
         let moved = b.import_messages(&a, &archive, &[eml, mbox_path], &stop)?;
@@ -952,7 +952,7 @@ mod tests {
         assert!(listed.iter().all(|m| !m.unread));
         let out = path.join("out.mbox");
         assert_eq!(b.export_mailbox(&a, &archive, &out, &stop)?.done, 2);
-        let back = messages(&std::fs::read(&out)?);
+        let back = messages(&crate::sys::fs::read(&out)?);
         assert_eq!(back[0], crlf(one));
         assert_eq!(back[1], two);
         assert!(
@@ -960,7 +960,7 @@ mod tests {
                 .is_err()
         );
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 
@@ -969,7 +969,7 @@ mod tests {
     /// stays.
     #[test]
     fn mail_moves_to_another_account_and_starts_drafts() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-transfer-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-transfer-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(crate::manage::store::Store::open(&path)?));
         let mut from = Account::new(Provider::Pop3);
         from.email = "one@example.com".into();
@@ -977,7 +977,7 @@ mod tests {
         to.email = "two@example.com".into();
         assert_ne!(from.id, to.id);
         let eml = path.join("one.eml");
-        std::fs::write(
+        crate::sys::fs::write(
             &eml,
             b"From: Ana <ana@example.org>\r\nTo: one@example.com\r\nSubject: Moving\r\nDate: Mon, 1 Jan 2024 10:00:00 +0000\r\nIn-Reply-To: <0@x>\r\n\r\nThe text\r\n",
         )?;
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(there[0].starred && there[0].unread);
         assert_eq!(there[0].subject, "Moving");
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 
@@ -1012,19 +1012,19 @@ mod tests {
     /// already there) and leaves none behind when it stops.
     #[test]
     fn exports_leave_no_partial_files() -> Result<()> {
-        let path = std::env::temp_dir().join(format!("picacho-export-{}", uuid::Uuid::new_v4()));
+        let path = crate::sys::temp_dir().join(format!("picacho-export-{}", uuid::Uuid::new_v4()));
         let b = Backend::new(Arc::new(crate::manage::store::Store::open(&path)?));
         let a = Account::new(Provider::Pop3);
         let dir = path.join("out");
-        std::fs::create_dir_all(&dir)?;
+        crate::sys::fs::create_dir_all(&dir)?;
         // The name earlier versions wrote to, here someone else's file.
         let bystander = dir.join("mail.mbox.partial");
-        std::fs::write(&bystander, b"keep me")?;
+        crate::sys::fs::write(&bystander, b"keep me")?;
         let inbox = Mailbox::Standard(Folder::Inbox);
         b.export_mailbox(&a, &inbox, &dir.join("mail.mbox"), &AtomicBool::new(false))?;
-        assert_eq!(std::fs::read(&bystander)?, b"keep me");
+        assert_eq!(crate::sys::fs::read(&bystander)?, b"keep me");
         let names = |dir: &Path| -> Result<Vec<String>> {
-            let mut names: Vec<String> = std::fs::read_dir(dir)?
+            let mut names: Vec<String> = crate::sys::fs::read_dir(dir)?
                 .map(|e| Ok(e?.file_name().to_string_lossy().into_owned()))
                 .collect::<Result<_>>()?;
             names.sort();
@@ -1035,7 +1035,7 @@ mod tests {
         assert!(b.export_mailbox(&a, &inbox, &dir.join("gone/x.mbox"), &AtomicBool::new(false)).is_err());
         assert_eq!(names(&dir)?, ["mail.mbox", "mail.mbox.partial"]);
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
         Ok(())
     }
 

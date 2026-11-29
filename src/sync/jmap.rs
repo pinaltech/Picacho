@@ -2991,7 +2991,7 @@ struct Watched<'a> {
 impl<'a> Watched<'a> {
     fn new(mut body: impl std::io::Read + Send + 'static, stop: &'a std::sync::atomic::AtomicBool, silence: Duration) -> Self {
         let (tx, chunks) = std::sync::mpsc::sync_channel::<Vec<u8>>(4);
-        std::thread::spawn(move || {
+        crate::sys::thread::spawn(move || {
             let mut buf = vec![0; 8192];
             // Ends with the body, or once nobody reads (the receiver gone);
             // a dead connection's read ends at the request's own timeout.
@@ -3008,7 +3008,7 @@ impl std::io::Read for Watched<'_> {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
         use std::sync::mpsc::RecvTimeoutError;
         if self.at >= self.pending.len() {
-            let since = std::time::Instant::now();
+            let since = web_time::Instant::now();
             loop {
                 if self.stop.load(std::sync::atomic::Ordering::Acquire) {
                     return Ok(0);
@@ -3392,10 +3392,10 @@ impl Session {
         };
         // Reconnected now and then, as servers and proxies end long
         // connections anyway.
-        let until = std::time::Instant::now() + Duration::from_secs(10 * 60);
+        let until = web_time::Instant::now() + Duration::from_secs(10 * 60);
         // Pings unanswered in a row: past a few, the link is taken for dead.
         let mut unanswered = 0;
-        while std::time::Instant::now() < until {
+        while web_time::Instant::now() < until {
             if stop.load(Ordering::Acquire) {
                 finish(&mut socket);
                 return Ok(());
@@ -3458,7 +3458,7 @@ fn bounded_parallel<T: Sync, R: Send>(items: &[T], workers: usize, work: impl Fn
     }
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<R>>> = Mutex::new((0..items.len()).map(|_| None).collect());
-    std::thread::scope(|scope| {
+    crate::sys::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
                 loop {
@@ -3977,7 +3977,7 @@ mod tests {
         let out = bounded_parallel(&items, 3, |n| {
             let now = running.fetch_add(1, Ordering::SeqCst) + 1;
             most.fetch_max(now, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(2));
+            crate::sys::thread::sleep(Duration::from_millis(2));
             running.fetch_sub(1, Ordering::SeqCst);
             n * 2
         });
@@ -4056,12 +4056,12 @@ mod tests {
         struct Silent;
         impl std::io::Read for Silent {
             fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-                std::thread::sleep(Duration::from_secs(60));
+                crate::sys::thread::sleep(Duration::from_secs(60));
                 Ok(0)
             }
         }
         let stop = std::sync::atomic::AtomicBool::new(false);
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let mut reader = Watched::new(Silent, &stop, Duration::from_millis(1500));
         let e = reader.read(&mut [0; 16]).unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::TimedOut);
@@ -4119,13 +4119,13 @@ mod tests {
         let slots = Slots::new(2);
         let running = AtomicUsize::new(0);
         let most = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
+        crate::sys::thread::scope(|scope| {
             for _ in 0..8 {
                 scope.spawn(|| {
                     let _turn = slots.take();
                     let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                     most.fetch_max(now, Ordering::SeqCst);
-                    std::thread::sleep(Duration::from_millis(5));
+                    crate::sys::thread::sleep(Duration::from_millis(5));
                     running.fetch_sub(1, Ordering::SeqCst);
                 });
             }

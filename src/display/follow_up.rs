@@ -114,7 +114,7 @@ impl MailApp {
                 for (account, replies, revision, check, list) in results {
                     if replies {
                         this.follow_up_replies
-                            .insert(account.clone(), (revision, std::time::Instant::now()));
+                            .insert(account.clone(), (revision, web_time::Instant::now()));
                     }
                     changed |= this.follow_ups.get(&account) != Some(&list);
                     // Out of sight, the system tells, as it does of new mail.

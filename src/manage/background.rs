@@ -28,6 +28,7 @@ use super::{
     model::*,
     status::AccessFailure,
 };
+use web_time::Instant;
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -35,7 +36,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The preference that keeps Picacho running in the background once its
@@ -174,7 +175,7 @@ impl Monitor {
         let thread_shared = shared.clone();
         let thread_wake = wake.clone();
         let (finished, done) = mpsc::channel::<()>();
-        std::thread::Builder::new()
+        crate::sys::thread::Builder::new()
             .name("picacho-background".into())
             .spawn(move || {
                 let _finished = finished;
@@ -857,7 +858,7 @@ mod tests {
 
     #[test]
     fn dropping_the_monitor_ends_its_thread_and_releases_the_backend() {
-        let dir = std::env::temp_dir().join(format!("picacho-monitor-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-monitor-{}", uuid::Uuid::new_v4()));
         let store = Arc::new(super::super::store::Store::open(&dir).unwrap());
         let backend = Arc::new(Backend::new(store));
         for _ in 0..3 {
@@ -872,12 +873,12 @@ mod tests {
                     Instant::now() < deadline,
                     "the monitor's thread kept running"
                 );
-                std::thread::sleep(Duration::from_millis(10));
+                crate::sys::thread::sleep(Duration::from_millis(10));
             }
         }
         assert!(backend.watching().is_empty());
         drop(backend);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     /// A store with no accounts, the monitor's state over it, and what it
@@ -888,7 +889,7 @@ mod tests {
         Arc<Mutex<Vec<String>>>,
         std::path::PathBuf,
     ) {
-        let dir = std::env::temp_dir().join(format!("picacho-monitor-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-monitor-{}", uuid::Uuid::new_v4()));
         let store = Arc::new(super::super::store::Store::open(&dir).unwrap());
         let shared = Shared {
             backend: Arc::new(Backend::new(store)),
@@ -941,7 +942,7 @@ mod tests {
         // Both still wait: one overdue, one not yet.
         assert_eq!(backend.follow_ups("acct").len(), 2);
         drop(shared);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -958,7 +959,7 @@ mod tests {
         assert!(kept.send_error.is_empty() && kept.send_at == Some(later_on));
         assert!(said.lock().unwrap().is_empty());
         drop(shared);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -981,7 +982,7 @@ mod tests {
         assert!(send_due(&shared, &[], &HashSet::new(), &mut later, &announce).is_ok());
         assert_eq!(*again.lock().unwrap(), 0);
         drop(shared);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -1008,7 +1009,7 @@ mod tests {
         );
         assert!(said.lock().unwrap().is_empty());
         drop(shared);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     /// iOS's background refresh: a pass whose time is up sends nothing,
@@ -1038,7 +1039,7 @@ mod tests {
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].starts_with("ScheduledFailed"), "{said:?}");
         drop(shared);
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = crate::sys::fs::remove_dir_all(dir);
     }
 
     #[test]

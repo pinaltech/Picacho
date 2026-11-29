@@ -169,7 +169,7 @@ impl MailApp {
         if self.snooze_shared.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
             return;
         }
-        self.snooze_shared = Some(std::time::Instant::now());
+        self.snooze_shared = Some(web_time::Instant::now());
         let accounts: Vec<Account> = self
             .accounts
             .iter()

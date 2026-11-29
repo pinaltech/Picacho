@@ -8,9 +8,17 @@ crate `picacho-server`) and this app (the GPUI mail client).
 pinaltech/Picacho-Server): sealing on arrival, migration of existing mail,
 Private-mode refusals, Open mode with app passwords (§4.1–4.5, §4.7). Still to
 do on the server: the ciphertext REST routes for the app (§4.3 table),
-`/za/send` (§4.6) and calendars/contacts. **This app** (§5) is not started:
-until it is, a person with Mail in Private mode reads mail nowhere, which the
-Privacy tab says before they choose it. Mail is opt-in (`ZA_AUTO_SERVICES`
+`/za/send` (§4.6) and calendars/contacts. **This app** (§5) has the key
+grant (§5.1, §5.2, §5.7): its Pinal sign-in sends `zk_pub`, shows the
+confirmation code while Pinal's consent screen is open, opens and checks
+the grant (`src/sync/pinal_za.rs`) and keeps Pinal Mail's keys with its
+sign-in in the keychain (`Secret::za_keys`); an account's Settings say
+whether the mailbox is Private, Open or not zero-access, with a link to the
+Privacy tab. Private-mode sync (§5.3–5.6) waits for the server's ciphertext
+routes: until then, a person with Mail in Private mode reads mail nowhere,
+which the Privacy tab says before they choose it. In the browser
+(mail.pinal.tech, `web/`) Pinal Mail's Worker signs in, so there is no grant
+there yet. Mail is opt-in (`ZA_AUTO_SERVICES`
 leaves it out), so nobody is switched over without choosing.
 
 Differences from the plan below, as built: content keys are sealed to the

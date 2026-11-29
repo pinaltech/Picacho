@@ -832,7 +832,7 @@ impl Session {
                 break;
             }
             if attempt > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(800 * attempt));
+                crate::sys::thread::sleep(std::time::Duration::from_millis(800 * attempt));
             }
             for chunk in waiting.chunks(BATCH) {
                 let batch: Vec<Value> = chunk

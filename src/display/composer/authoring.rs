@@ -969,7 +969,7 @@ impl Composer {
                 .spawn({
                     let path = path.clone();
                     async move {
-                        let bytes = std::fs::read(&path)?;
+                        let bytes = crate::sys::fs::read(&path)?;
                         anyhow::ensure!(bytes.len() < 20 * 1024 * 1024, t!("manage-merge-too-large"));
                         merge::parse_csv(&bytes)
                     }

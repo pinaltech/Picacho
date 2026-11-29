@@ -432,7 +432,7 @@ fn verify_human(methods: &[String], token: &str, cancel: &AtomicBool) -> Result<
     // Read as it is written: a webview that logs to standard output could
     // otherwise fill the pipe and stall the window until it was cancelled.
     let reading = child.stdout.take().map(|mut out| {
-        std::thread::spawn(move || {
+        crate::sys::thread::spawn(move || {
             let mut output = Vec::new();
             let _ = out.by_ref().take(1024 * 1024).read_to_end(&mut output);
             // Past the limit, keep draining so the window never blocks.
@@ -449,7 +449,7 @@ fn verify_human(methods: &[String], token: &str, cancel: &AtomicBool) -> Result<
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        crate::sys::thread::sleep(std::time::Duration::from_millis(100));
     };
     let output = reading.and_then(|r| r.join().ok()).unwrap_or_default();
     match (status.code(), verified(&output)) {

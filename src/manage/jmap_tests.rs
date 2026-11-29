@@ -1384,7 +1384,7 @@ fn serve(
         let socket = match listener.accept() {
             Ok((s, _)) => s,
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(5));
+                crate::sys::thread::sleep(Duration::from_millis(5));
                 continue;
             }
             Err(e) => panic!("{e}"),
@@ -1476,7 +1476,7 @@ fn jmap_sync_read_change_send_and_folders() -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (server, stop) = (server.clone(), stop.clone());
-        std::thread::spawn(move || serve(listener, tls, server, stop))
+        crate::sys::thread::spawn(move || serve(listener, tls, server, stop))
     };
     let result = (|| -> Result<()> {
         let (b, mut a, path) = backend(&cert)?;
@@ -1616,7 +1616,7 @@ fn jmap_refused_sign_in_is_an_access_failure() -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (server, stop) = (server.clone(), stop.clone());
-        std::thread::spawn(move || serve(listener, tls, server, stop))
+        crate::sys::thread::spawn(move || serve(listener, tls, server, stop))
     };
     let (b, mut a, path) = backend(&cert)?;
     let _cleanup = Cleanup(path);
@@ -1645,11 +1645,11 @@ fn start(server: Server) -> Result<Started> {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (server, stop) = (server.clone(), stop.clone());
-        std::thread::spawn(move || serve(listener, tls, server, stop))
+        crate::sys::thread::spawn(move || serve(listener, tls, server, stop))
     };
     Ok((cert, port, server, Running(stop, Some(thread))))
 }
-struct Running(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+struct Running(Arc<AtomicBool>, Option<crate::sys::thread::JoinHandle<()>>);
 impl Drop for Running {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
@@ -1767,7 +1767,7 @@ fn jmap_browser_sign_in_uses_the_access_token() -> Result<()> {
 struct Cleanup(std::path::PathBuf);
 impl Drop for Cleanup {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = crate::sys::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -2058,7 +2058,7 @@ fn jmap_shipping_mail_downloads_in_batches_for_the_summary() -> Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let (server, stop) = (server.clone(), stop.clone());
-        std::thread::spawn(move || serve(listener, tls, server, stop))
+        crate::sys::thread::spawn(move || serve(listener, tls, server, stop))
     };
     let result = (|| -> Result<()> {
         let (b, mut a, path) = backend(&cert)?;
@@ -3423,7 +3423,7 @@ fn jmap_attachments_download_straight_to_their_file() -> Result<()> {
     let file = path.join("data.bin");
     let written = b.attachment_to(&a, &m, 1, &file)?;
     assert_eq!(written.size, data.len() as u64);
-    assert_eq!(std::fs::read(&file)?, data);
+    assert_eq!(crate::sys::fs::read(&file)?, data);
     // A missing blob leaves no half-written file behind.
     let mut gone = m.clone();
     gone.set_attachments(vec![Attachment { section: "B-gone".into(), ..m.attachments()[0].clone() }]);

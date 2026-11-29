@@ -324,13 +324,13 @@ fn temp_pdf(title: &str, pdf_bytes: &[u8]) -> Result<std::path::PathBuf> {
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
-    let parent = std::env::temp_dir().join(format!("picacho-{user}"));
+    let parent = crate::sys::temp_dir().join(format!("picacho-{user}"));
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut dir = parent.join("print");
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt as _;
-        std::fs::DirBuilder::new()
+        crate::sys::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&dir)?;
@@ -339,13 +339,13 @@ fn temp_pdf(title: &str, pdf_bytes: &[u8]) -> Result<std::path::PathBuf> {
         // could have made it first, open to them. Then a fresh folder of a
         // name nobody could know ahead is used (made new, or not at all).
         if !private_dir(&parent) || !private_dir(&dir) {
-            dir = std::env::temp_dir().join(format!("picacho-{user}-{}", uuid::Uuid::new_v4().simple()));
-            std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+            dir = crate::sys::temp_dir().join(format!("picacho-{user}-{}", uuid::Uuid::new_v4().simple()));
+            crate::sys::fs::DirBuilder::new().mode(0o700).create(&dir)?;
         }
     }
     #[cfg(not(unix))]
-    std::fs::create_dir_all(&dir)?;
-    if let Ok(old) = std::fs::read_dir(&dir) {
+    crate::sys::fs::create_dir_all(&dir)?;
+    if let Ok(old) = crate::sys::fs::read_dir(&dir) {
         for entry in old.flatten() {
             let stale = entry
                 .metadata()
@@ -354,7 +354,7 @@ fn temp_pdf(title: &str, pdf_bytes: &[u8]) -> Result<std::path::PathBuf> {
                 .and_then(|t| t.elapsed().ok())
                 .is_some_and(|age| age > PRINT_FILES_KEPT);
             if stale {
-                let _ = std::fs::remove_dir_all(entry.path());
+                let _ = crate::sys::fs::remove_dir_all(entry.path());
             }
         }
     }
@@ -367,9 +367,9 @@ fn temp_pdf(title: &str, pdf_bytes: &[u8]) -> Result<std::path::PathBuf> {
         }
     ));
     let sub = dir.join(uuid::Uuid::new_v4().simple().to_string());
-    std::fs::create_dir_all(&sub)?;
+    crate::sys::fs::create_dir_all(&sub)?;
     let path = sub.join(name);
-    std::fs::write(&path, pdf_bytes)?;
+    crate::sys::fs::write(&path, pdf_bytes)?;
     Ok(path)
 }
 
@@ -384,7 +384,7 @@ fn private_dir(dir: &std::path::Path) -> bool {
     }
     // SAFETY: geteuid takes nothing and can't fail.
     let me = unsafe { geteuid() };
-    std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && m.uid() == me && m.mode() & 0o077 == 0)
+    crate::sys::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && m.uid() == me && m.mode() & 0o077 == 0)
 }
 
 /// How a message was handed over for printing.
@@ -425,7 +425,7 @@ pub fn print_pdf(pdf_bytes: &[u8], title: &str) -> Result<Printed> {
     {
         anyhow::bail!(t!("html-print-printing-isnt-available-on-this-device"))
     }
-    #[cfg(any(target_os = "android", target_os = "ios"))]
+    #[cfg(any(target_os = "android", target_os = "ios", target_family = "wasm"))]
     {
         anyhow::bail!(t!("html-print-printing-isnt-available-on-this-device"))
     }
@@ -495,7 +495,7 @@ async fn linux_portal_print(path: &std::path::Path, title: &str) -> Result<()> {
     use ashpd::desktop::print::{PreparePrintOptions, PrintOptions, PrintProxy};
     use std::os::fd::AsFd as _;
 
-    let file = std::fs::File::open(path)?;
+    let file = crate::sys::fs::File::open(path)?;
     let title = if title.trim().is_empty() {
         t!("html-print-print-message")
     } else {
@@ -546,18 +546,18 @@ mod tests {
     #[test]
     fn print_folders_must_be_private() {
         use std::os::unix::fs::PermissionsExt as _;
-        let base = std::env::temp_dir().join(format!("picacho-print-test-{}", uuid::Uuid::new_v4().simple()));
-        std::fs::create_dir(&base).unwrap();
-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let base = crate::sys::temp_dir().join(format!("picacho-print-test-{}", uuid::Uuid::new_v4().simple()));
+        crate::sys::fs::create_dir(&base).unwrap();
+        crate::sys::fs::set_permissions(&base, crate::sys::fs::Permissions::from_mode(0o700)).unwrap();
         assert!(private_dir(&base));
-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
+        crate::sys::fs::set_permissions(&base, crate::sys::fs::Permissions::from_mode(0o777)).unwrap();
         assert!(!private_dir(&base));
-        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
+        crate::sys::fs::set_permissions(&base, crate::sys::fs::Permissions::from_mode(0o700)).unwrap();
         let link = base.with_extension("link");
         std::os::unix::fs::symlink(&base, &link).unwrap();
         assert!(!private_dir(&link));
-        let _ = std::fs::remove_file(&link);
-        let _ = std::fs::remove_dir_all(&base);
+        let _ = crate::sys::fs::remove_file(&link);
+        let _ = crate::sys::fs::remove_dir_all(&base);
     }
 
     #[test]

@@ -12,7 +12,8 @@
 use gpui::App;
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// When the window's thread last noted the time, in ms since `EPOCH` (0:
 /// not yet).
@@ -36,13 +37,13 @@ pub(super) fn start(cx: &mut App) {
     }
     let path = std::env::var_os("PICACHO_STALLS_FILE")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("picacho-stalls.txt"));
+        .unwrap_or_else(|| crate::sys::temp_dir().join("picacho-stalls.txt"));
     // Safety: allows any process of this user to trace this one, which
     // eu-stack (started below, not our parent) needs under Yama.
     unsafe {
         libc::prctl(libc::PR_SET_PTRACER, libc::PR_SET_PTRACER_ANY, 0, 0, 0);
     }
-    let _ = std::fs::write(&path, "");
+    let _ = crate::sys::fs::write(&path, "");
     eprintln!("Picacho: writing window stalls to {}", path.display());
     BEAT.store(now().max(1), Ordering::Relaxed);
     cx.spawn(async move |cx| {
@@ -53,14 +54,14 @@ pub(super) fn start(cx: &mut App) {
     })
     .detach();
     let pid = std::process::id().to_string();
-    let _ = std::thread::Builder::new()
+    let _ = crate::sys::thread::Builder::new()
         .name("picacho-stalls".into())
         .spawn(move || watch(&pid, &path));
 }
 
 fn watch(pid: &str, path: &std::path::Path) {
     let write = |text: &str| {
-        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+        if let Ok(mut f) = crate::sys::fs::OpenOptions::new().append(true).create(true).open(path) {
             let _ = f.write_all(text.as_bytes());
         }
     };
@@ -68,7 +69,7 @@ fn watch(pid: &str, path: &std::path::Path) {
     // last taken.
     let mut stalled: Option<(u64, u64)> = None;
     loop {
-        std::thread::sleep(Duration::from_millis(50));
+        crate::sys::thread::sleep(Duration::from_millis(50));
         let (beat, at) = (BEAT.load(Ordering::Relaxed), now());
         let late = at.saturating_sub(beat);
         match stalled {

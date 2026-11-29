@@ -192,7 +192,7 @@ pub fn serve(store: Arc<Store>, open: fn(String)) {
     static SERVING: OnceLock<zbus::blocking::Connection> = OnceLock::new();
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(move || {
-        let started = std::thread::Builder::new().name("desktop-search".into()).spawn(move || {
+        let started = crate::sys::thread::Builder::new().name("desktop-search".into()).spawn(move || {
             let search = Arc::new(Search { store, open });
             let connected = (|| -> zbus::Result<zbus::blocking::Connection> {
                 let connection = zbus::blocking::connection::Builder::session()?
@@ -230,7 +230,7 @@ mod tests {
     use crate::manage::model::{Folder, Mail};
 
     fn store() -> (Arc<Store>, std::path::PathBuf) {
-        let dir = std::env::temp_dir().join(format!("picacho-desktop-search-{}", uuid::Uuid::new_v4()));
+        let dir = crate::sys::temp_dir().join(format!("picacho-desktop-search-{}", uuid::Uuid::new_v4()));
         let store = Arc::new(Store::open(&dir).unwrap());
         let mail = |id: &str, folder: Folder, subject: &str| Mail {
             id: id.into(),
@@ -268,10 +268,10 @@ mod tests {
         let client = zbus::blocking::Connection::session()?;
         let dbus = zbus::blocking::fdo::DBusProxy::new(&client)?;
         let name = zbus::names::BusName::try_from(BUS_NAME)?;
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
         while !dbus.name_has_owner(name.clone())? {
-            assert!(std::time::Instant::now() < deadline, "the name wasn't taken");
-            std::thread::sleep(std::time::Duration::from_millis(50));
+            assert!(web_time::Instant::now() < deadline, "the name wasn't taken");
+            crate::sys::thread::sleep(std::time::Duration::from_millis(50));
         }
         let reply = client.call_method(Some(BUS_NAME), KRUNNER_PATH, Some("org.kde.krunner1"), "Match", &("invoice",))?;
         assert_eq!(reply.body().signature().to_string(), "a(sssida{sv})");
@@ -293,7 +293,7 @@ mod tests {
         assert_eq!(String::try_from(metas[0]["name"].try_clone().unwrap()).unwrap(), "Invoice for March");
         client.call_method(Some(BUS_NAME), GNOME_PATH, gnome, "ActivateResult", &(ids[0].as_str(), vec!["invoice"], 0u32))?;
         assert_eq!(*OPENED.lock().unwrap(), [ids[0].clone(), ids[0].clone()]);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
         Ok(())
     }
 
@@ -334,6 +334,6 @@ mod tests {
         // Nothing is queued for copies on Linux.
         assert_eq!(store.system_search_waiting().unwrap(), 0);
         drop((gnome, krunner, search, store));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = crate::sys::fs::remove_dir_all(&dir);
     }
 }

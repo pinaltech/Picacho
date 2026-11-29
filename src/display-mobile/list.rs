@@ -639,7 +639,7 @@ impl MailApp {
             TouchPhase::Ended | TouchPhase::Cancelled if swiping => {
                 cx.stop_propagation();
                 let (_, offset) = self.mobile.swipe.take().unwrap_or_default();
-                self.mobile.swipe_ended = Some(std::time::Instant::now());
+                self.mobile.swipe_ended = Some(web_time::Instant::now());
                 if offset.abs() >= self.mobile.swipe_reach {
                     self.mobile_swiped(id, offset > 0., w, cx);
                 }
@@ -803,7 +803,7 @@ impl MailApp {
                 self.mobile.pull_armed = false;
                 let pull = std::mem::take(&mut self.mobile.pull);
                 if pull >= COMMIT {
-                    self.mobile.refreshing = Some(std::time::Instant::now());
+                    self.mobile.refreshing = Some(web_time::Instant::now());
                     self.mobile.pull_anim += 1;
                     self.mobile.pull_settle = Some((pull_box_top(pull), self.mobile.pull_anim));
                     self.handle(Action::Refresh, w, cx);

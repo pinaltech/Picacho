@@ -310,11 +310,11 @@ fn all_accounts_address_books_and_writing_from_a_workspace(cx: &mut TestAppConte
     store.flush();
     // Two address books: one card on this computer, one in another source.
     let backend = Backend::new(store.clone());
-    let dir = std::env::temp_dir().join(format!("picacho-ws-cards-{}", uuid::Uuid::new_v4()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::sys::temp_dir().join(format!("picacho-ws-cards-{}", uuid::Uuid::new_v4()));
+    crate::sys::fs::create_dir_all(&dir).unwrap();
     let card = |name: &str, email: &str| {
         let path = dir.join(format!("{name}.vcf"));
-        std::fs::write(
+        crate::sys::fs::write(
             &path,
             format!("BEGIN:VCARD\nFN:{name}\nEMAIL:{email}\nUID:{name}\nEND:VCARD\n"),
         )
@@ -397,5 +397,5 @@ fn all_accounts_address_books_and_writing_from_a_workspace(cx: &mut TestAppConte
         assert!(w.compose_from.is_none());
         assert!(!this.shows_all_mail());
     });
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = crate::sys::fs::remove_dir_all(dir);
 }

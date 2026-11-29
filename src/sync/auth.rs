@@ -19,13 +19,14 @@ use mail_auth::{
     Mx, Negative, Parameters, RecordSet, ResolverCache, SpfOutput, SpfResult, TxtRecord,
     dmarc::verify::DmarcParameters, spf::verify::SpfParameters,
 };
+use web_time::Instant;
 use std::{
     borrow::Borrow,
     collections::HashMap,
     hash::Hash,
     net::{IpAddr, Ipv4Addr, Ipv6Addr},
     sync::{Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The longest all of one message's checks may take.
@@ -1253,7 +1254,7 @@ mod tests {
         // Nothing here needs DNS: no signature, no recorded arrival, and
         // no From domain for DMARC.
         let raw = b"From: someone\r\nSubject: Hi\r\n\r\nHello\r\n";
-        let checked = std::thread::spawn(move || {
+        let checked = crate::sys::thread::spawn(move || {
             (0..2)
                 .map(|_| {
                     let mut details = Details::default();

@@ -888,7 +888,7 @@ mod tests {
         raw.push_str("Content-Type: text/plain\r\n\r\nInnermost\r\n");
         let a = Account::new(Provider::Imap);
         // Parsing in a thread with a small stack, as a crash would be fatal.
-        let result = std::thread::Builder::new()
+        let result = crate::sys::thread::Builder::new()
             .stack_size(1 << 20)
             .spawn(move || {
                 let _ = parse_message(raw.as_bytes(), &a, "id", Folder::Inbox, "INBOX", 1);

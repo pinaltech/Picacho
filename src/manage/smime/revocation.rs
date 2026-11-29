@@ -310,13 +310,13 @@ impl CrlCache {
     }
     /// The list kept for `url`, if it is `issuer`'s and still current.
     pub fn fresh(&self, url: &str, issuer: &openssl::x509::X509Ref, now: i64) -> Option<openssl::x509::X509Crl> {
-        let pem = std::fs::read(self.path(url)).ok()?;
+        let pem = crate::sys::fs::read(self.path(url)).ok()?;
         let crl = openssl::x509::X509Crl::from_pem(&pem).ok()?;
         current_from(&crl, issuer, now).then_some(crl)
     }
     fn keep(&self, url: &str, crl: &openssl::x509::X509CrlRef) -> Result<()> {
-        std::fs::create_dir_all(&self.folder)?;
-        std::fs::write(self.path(url), crl.to_pem()?)?;
+        crate::sys::fs::create_dir_all(&self.folder)?;
+        crate::sys::fs::write(self.path(url), crl.to_pem()?)?;
         Ok(())
     }
 }
@@ -545,7 +545,7 @@ mod tests {
 
     fn fixture(name: &str) -> Vec<u8> {
         let path = format!("{}/tests/fixtures/smime/{name}", env!("CARGO_MANIFEST_DIR"));
-        std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+        crate::sys::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
     }
     fn cert(name: &str) -> openssl::x509::X509 {
         openssl::x509::X509::from_pem(&fixture(name)).unwrap()
@@ -555,7 +555,7 @@ mod tests {
     }
     fn cache() -> CrlCache {
         CrlCache {
-            folder: std::env::temp_dir().join(format!("picacho-crl-cache-{}", uuid::Uuid::new_v4())),
+            folder: crate::sys::temp_dir().join(format!("picacho-crl-cache-{}", uuid::Uuid::new_v4())),
         }
     }
     const URL: &str = "http://crl.example.org/ca.crl";
@@ -580,7 +580,7 @@ mod tests {
         // PEM, as some servers send it, is read too.
         let pem = FakeFetcher::with(&[(URL, fixture("crl-bo-revoked.pem"))]);
         assert_eq!(crl_status(&bo, &ca, &urls, &cache(), Some(&pem), now), Status::Revoked);
-        let _ = std::fs::remove_dir_all(&kept.folder);
+        let _ = crate::sys::fs::remove_dir_all(&kept.folder);
     }
 
     /// A list not signed by the certificate's issuer, an outdated one, an
@@ -624,7 +624,7 @@ mod tests {
             let kept = cache();
             let status = crl_status(&cara, &ca, &[], &kept, Some(&fetcher), now);
             let unkept = kept.fresh(p1, &ca, now).is_none();
-            let _ = std::fs::remove_dir_all(&kept.folder);
+            let _ = crate::sys::fs::remove_dir_all(&kept.folder);
             matches!(status, Status::Unknown(_)) && unkept
         };
         // Partition 2, signed by the same authority: not "good" for Cara,
@@ -641,7 +641,7 @@ mod tests {
         assert_eq!(crl_status(&cara, &ca, &[], &cache(), Some(&revoking), now), Status::Revoked);
         // Kept for partition 1, it doesn't speak for Bo, who names no point.
         assert!(matches!(crl_status(&bo, &ca, &[p1.to_owned()], &kept, None, now), Status::Unknown(_)));
-        let _ = std::fs::remove_dir_all(&kept.folder);
+        let _ = crate::sys::fs::remove_dir_all(&kept.folder);
         // Key compromise only: revoked when it names her, else unknown.
         let reasons = FakeFetcher::with(&[(p1, der_of("crl-reasons-empty.pem"))]);
         assert!(matches!(crl_status(&cara, &ca, &[], &cache(), Some(&reasons), now), Status::Unknown(_)));
@@ -676,8 +676,8 @@ mod tests {
             if let Some(answer) = &self.canned {
                 return Ok(answer.clone());
             }
-            let dir = std::env::temp_dir().join(format!("picacho-ocsp-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(&dir)?;
+            let dir = crate::sys::temp_dir().join(format!("picacho-ocsp-{}", uuid::Uuid::new_v4()));
+            crate::sys::fs::create_dir_all(&dir)?;
             let f = |n: &str| format!("{}/tests/fixtures/smime/{n}", env!("CARGO_MANIFEST_DIR"));
             let mut index = String::new();
             for serial in &self.revoked {
@@ -686,8 +686,8 @@ mod tests {
             for serial in &self.known {
                 index.push_str(&format!("V\t21261030230737Z\t\t{serial}\tunknown\t/CN=x\n"));
             }
-            std::fs::write(dir.join("index.txt"), index)?;
-            std::fs::write(dir.join("req.der"), der)?;
+            crate::sys::fs::write(dir.join("index.txt"), index)?;
+            crate::sys::fs::write(dir.join("req.der"), der)?;
             let path = |n: &str| dir.join(n).to_string_lossy().into_owned();
             let status = crate::manage::smime::tests::openssl_cli(
                 [
@@ -700,8 +700,8 @@ mod tests {
             )?
             .status;
             ensure!(status.success(), "openssl ocsp failed");
-            let answer = std::fs::read(dir.join("resp.der"))?;
-            let _ = std::fs::remove_dir_all(&dir);
+            let answer = crate::sys::fs::read(dir.join("resp.der"))?;
+            let _ = crate::sys::fs::remove_dir_all(&dir);
             Ok(answer)
         }
     }
@@ -762,17 +762,17 @@ mod tests {
     #[test]
     fn http_fetcher_reads_small_answers_and_refuses_large_ones() {
         use std::io::{Read as _, Write as _};
-        fn serve(body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+        fn serve(body: Vec<u8>) -> (String, crate::sys::thread::JoinHandle<String>) {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://{}/ca.crl", listener.local_addr().unwrap());
             listener.set_nonblocking(true).unwrap();
-            let handle = std::thread::spawn(move || {
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let handle = crate::sys::thread::spawn(move || {
+                let deadline = web_time::Instant::now() + std::time::Duration::from_secs(20);
                 let mut stream = loop {
                     match listener.accept() {
                         Ok((s, _)) => break s,
-                        Err(_) if std::time::Instant::now() < deadline => {
-                            std::thread::sleep(std::time::Duration::from_millis(10))
+                        Err(_) if web_time::Instant::now() < deadline => {
+                            crate::sys::thread::sleep(std::time::Duration::from_millis(10))
                         }
                         Err(e) => panic!("no request: {e}"),
                     }

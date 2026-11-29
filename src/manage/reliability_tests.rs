@@ -206,7 +206,7 @@ fn failed_or_incomplete_snapshots_keep_cached_mail_and_bodies() -> Result<()> {
         assert_eq!(b.store.messages(&a.id, Folder::Inbox, 300)?.len(), 1);
         assert!(b.store.raw(&old.id)?.is_some());
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
     }
     Ok(())
 }
@@ -225,7 +225,7 @@ fn unsolicited_flags_are_not_headers_and_logout_is_best_effort() -> Result<()> {
     b.change_many(&a, &mails, Change::Read(true))?;
     assert!(!b.store.message(&mails[0].id)?.unwrap().unread);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -240,7 +240,7 @@ fn expunge_between_search_and_fetch_reconciles_without_phantom_mail() -> Result<
     assert!(b.sync(&a, Folder::Inbox, 300)?.is_empty());
     assert!(b.store.message(&old.id)?.is_none());
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -263,7 +263,7 @@ fn uidvalidity_rollover_invalidates_all_views_and_refuses_stale_changes() -> Res
     assert!(b.store.raw(&old.id)?.is_none());
     assert!(b.store.messages(&a.id, Folder::Starred, 300)?.is_empty());
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -283,7 +283,7 @@ fn confirmed_changes_survive_a_later_mailbox_failure() -> Result<()> {
     assert!(!b.store.message(&first.id)?.unwrap().unread);
     assert!(b.store.message(&second.id)?.unwrap().unread);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -372,7 +372,7 @@ fn pop3_repairs_partial_cache_and_sorts_uidl_by_message_number() -> Result<()> {
     b.sync(&a, Folder::Inbox, 1)?;
     assert_eq!(downloads.load(Ordering::Relaxed), 1);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -390,7 +390,7 @@ fn pop3_interrupted_retr_does_not_create_a_download_identity() -> Result<()> {
     assert_eq!(downloads.load(Ordering::Relaxed), 2);
     assert!(b.read(&a, &mails[0])?.body.unwrap().contains(".dot"));
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -408,7 +408,7 @@ fn pop3_rejects_duplicate_or_invalid_uidl_before_retrieving_any_mail() -> Result
         assert!(b.sync(&a, Folder::Inbox, 300).is_err());
         assert_eq!(downloads.load(Ordering::Relaxed), 0);
         drop(b);
-        std::fs::remove_dir_all(path)?;
+        crate::sys::fs::remove_dir_all(path)?;
     }
     Ok(())
 }
@@ -426,7 +426,7 @@ fn read_only_sync_reconnects_once_after_a_transient_disconnect() -> Result<()> {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].subject, "Fresh snapshot");
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -474,7 +474,7 @@ fn credentials_cache_denial_until_explicit_retry_and_isolate_accounts() -> Resul
         "a refresh keeps already accessible credentials"
     );
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -541,7 +541,7 @@ fn rejected_imap_login_is_actionable_and_failed_reconnect_keeps_local_data() -> 
     assert_eq!(b.store.messages(&a.id, Folder::Inbox, 300)?.len(), 1);
     assert_eq!(b.store.drafts(&a.id)?[0].body, "Keep me");
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -661,7 +661,7 @@ fn pop3_never_deletes_from_the_server_by_default() -> Result<()> {
     assert_eq!(m.messages.len(), 2);
     drop(m);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -702,7 +702,7 @@ fn pop3_deletes_after_download_only_what_is_saved_here() -> Result<()> {
     );
     drop(m);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -727,7 +727,7 @@ fn pop3_deletion_is_unconfirmed_until_quit_succeeds() -> Result<()> {
     assert_eq!(m.log.iter().filter(|c| c.starts_with("RETR")).count(), 1);
     drop(m);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -757,7 +757,7 @@ fn pop3_deletes_after_days_counted_from_download() -> Result<()> {
     assert_eq!(seen.keys().collect::<Vec<_>>(), vec!["new"]);
     assert!(b.store.raw(&format!("{}:pop:old", a.id))?.is_some());
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 #[test]
@@ -784,7 +784,7 @@ fn pop3_deletes_with_local_deletions_when_asked() -> Result<()> {
             .is_none_or(|s| s == "[]")
     );
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -890,7 +890,7 @@ fn pop3_starttls_top_headers_and_login_delay() -> Result<()> {
     );
     drop(server);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }
 
@@ -952,6 +952,6 @@ fn pop3_login_delay_and_pipelined_headers() -> Result<()> {
     assert!(!tops[0].ends_with(" +0"), "{seen:?}");
     drop(server);
     drop(b);
-    std::fs::remove_dir_all(path)?;
+    crate::sys::fs::remove_dir_all(path)?;
     Ok(())
 }

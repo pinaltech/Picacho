@@ -372,7 +372,8 @@ picacho-web-tls = { path = "web/crates/tls" }
 # hyper-util's proxy matcher, named `hyper_util`: the browser picks proxies.
 picacho-web-proxy = { path = "web/crates/proxy" }
 # SQLite's clock, randomness and local time from the browser (rusqlite's
-# wasm SQLite leaves them to the app).
+# wasm SQLite leaves them to the app), and the bindings `web::sqlite` uses
+# to give it mutexes and files every thread can share.
 sqlite-wasm-rs = { version = "0.6.3", default-features = false, features = ["wasm-bindgen"] }
 log = "0.4"
 # The tracking-number catalog with Rust's regexes in place of PCRE2's.

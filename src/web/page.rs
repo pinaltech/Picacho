@@ -163,6 +163,8 @@ fn add_site_account(backend: &crate::manage::backend::Backend, origin: &str) {
 pub fn start() {
     gpui_platform::web_init();
     report_panics();
+    // Before any connection, and before any worker could open one.
+    super::sqlite::init();
     let origin = web_sys::window()
         .and_then(|w| w.location().origin().ok())
         .unwrap_or_default();

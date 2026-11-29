@@ -4,12 +4,14 @@
 //!
 //! - `fs`: files, in memory for the visit.
 //! - `secrets`: the keychain, kept in the browser's storage.
+//! - `sqlite`: SQLite's mutexes and files, shared by the page's threads.
 //! - `page`: the page around the canvas (its settings, loading screen,
 //!   theme, sign-in and the account card).
 //! - Requests to other sites go through the page's relay (web/crates/http).
 pub mod fs;
 pub mod page;
 pub mod secrets;
+pub mod sqlite;
 
 use wasm_bindgen::JsCast;
 
